@@ -269,7 +269,90 @@ def _db2df(db, filter_func=None):
             data_frame = filt(data_frame)
     return data_frame
 
-def _load_recall_data(recpath, subid, n_lists=16):
+# a plain decimal number (a time in a transcript): digits with an optional
+# sign, fraction and exponent, but not 'nan', 'inf' or the like
+_NUMBER = re.compile(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$')
+
+def _read_timed_transcript(path):
+    """
+    Reads a transcript file in the timed format (see load_transcript)
+
+    Returns a list of (word, onset, offset) tuples, or None if the file is
+    not in the timed format.
+    """
+    with open(path, 'r', newline='') as f:
+        rows = [row for row in csv.reader(f) if any(field.strip() for field in row)]
+    timed = []
+    for row in rows:
+        row = [field.strip() for field in row]
+        if len(row) != 3 or not _NUMBER.match(row[1]) or not _NUMBER.match(row[2]):
+            return None
+        timed.append((_clean_word(row[0]), float(row[1]), float(row[2])))
+    return timed if timed else None
+
+def load_transcript(path):
+    """
+    Loads a transcript with word times, as saved by quail.decode_speech
+
+    Parameters
+    ----------
+    path : str
+        Location of the transcript: a text file with one line per word,
+        WORD,ONSET,OFFSET, where ONSET and OFFSET are the times at which the
+        word starts and ends, in seconds from the start of the recording
+        (this is the file quail.decode_speech writes next to an audio file
+        when save=True, e.g. 'recall.wav.txt').  Blank lines are skipped.
+
+    Returns
+    ----------
+    words : list of tuples
+        One (word, onset, offset) tuple per line, in the order of the file:
+        the word (str, without surrounding whitespace and quotes) and its
+        onset and offset in seconds (float).  An empty file gives an empty
+        list.
+
+    Raises
+    ----------
+    FileNotFoundError
+        If the file does not exist
+    ValueError
+        If the file is not in this format.  A file is in this format only if
+        every line that is not blank has exactly three comma-separated
+        fields of which the last two are plain numbers (e.g. 1, 1.25, 2e-1;
+        not NaN or inf).  Note the ambiguity: a transcript without times
+        that consists only of lines such as `APPLE,1,2` (three words on a
+        line, the last two of them numbers) is read as words with times.
+
+    Examples
+    ----------
+    An egg with recall times from the recordings of two lists of one
+    subject (times are relative to the start of each recording, so each
+    recording should start with the recall period of its list)::
+
+        lists = [quail.decode_speech(f, save=True) for f in ['list0.wav', 'list1.wav']]
+        # or, later, from the saved transcripts:
+        # lists = [quail.load_transcript(f + '.txt') for f in ['list0.wav', 'list1.wav']]
+        egg = quail.Egg(pres=[pres],  # pres: the items of the two lists
+                        rec=[[[word for word, onset, offset in lst] for lst in lists]],
+                        rec_onsets=[[[onset for word, onset, offset in lst] for lst in lists]],
+                        rec_offsets=[[[offset for word, onset, offset in lst] for lst in lists]])
+    """
+    path = os.fspath(path)
+    if not os.path.isfile(path):
+        raise FileNotFoundError("No such transcript file: " + repr(path))
+    if os.path.getsize(path) == 0:
+        return []
+    timed = _read_timed_transcript(path)
+    if timed is None:
+        with open(path, 'r') as f:
+            if f.read().strip() == '':
+                return []
+        raise ValueError(repr(path) + " is not a transcript with word times: "
+                         "every line must be WORD,ONSET,OFFSET with the "
+                         "onset and offset as numbers (seconds)")
+    return timed
+
+def _load_recall_data(recpath, subid, n_lists=16, return_times=False):
     '''
     Loads one subject's transcribed recalls: a list of words for each list
 
@@ -280,8 +363,22 @@ def _load_recall_data(recpath, subid, n_lists=16):
     taken as the words of the list and the rest of the file is not read.
     Surrounding quotes and whitespace are removed from each word. A list with
     no transcript file gets an empty list of recalls and a warning.
+
+    The exception is a transcript with word times, as saved by
+    quail.decode_speech (see quail.load_transcript): if every row that is
+    not blank has exactly three fields and the last two are plain numbers,
+    each row is one word followed by its onset and offset in seconds. Note
+    the ambiguity: a single row of three words of which the last two are
+    numbers (APPLE,1,2) is read as one word with times.
+
+    If return_times is True, returns (words, onsets, offsets) instead of
+    words: onsets and offsets are lists shaped like words, in seconds from
+    the start of each recording, with NaN for the words of a transcript
+    without times.
     '''
     recalledWords = []
+    onsets = []
+    offsets = []
     for i in range(n_lists):
         name = subid + '-' + str(i) + '.wav.txt'
         candidates = [recpath + subid + '/' + name, recpath + name]
@@ -291,6 +388,16 @@ def _load_recall_data(recpath, subid, n_lists=16):
                           str(subid) + ' (looked for ' + ' and '.join(candidates) +
                           '). Using an empty list of recalls.')
             recalledWords.append([])
+            onsets.append([])
+            offsets.append([])
+            continue
+
+        timed = _read_timed_transcript(path)
+        if timed is not None:
+            timed = [entry for entry in timed if entry[0] != '']
+            recalledWords.append([word for word, onset, offset in timed])
+            onsets.append([onset for word, onset, offset in timed])
+            offsets.append([offset for word, onset, offset in timed])
             continue
 
         words = []
@@ -302,6 +409,10 @@ def _load_recall_data(recpath, subid, n_lists=16):
                     break
                 words.extend(row)
         recalledWords.append([word for word in words if word != ''])
+        onsets.append([np.nan] * len(recalledWords[-1]))
+        offsets.append([np.nan] * len(recalledWords[-1]))
+    if return_times:
+        return recalledWords, onsets, offsets
     return recalledWords
 
 def _clean_word(word):

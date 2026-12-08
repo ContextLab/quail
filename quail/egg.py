@@ -6,7 +6,8 @@ import pandas as pd
 import numpy as np
 from .analysis.analysis import analyze
 from .plot import plot
-from .helpers import list2pd, default_dist_funcs, crack_egg, fill_missing, merge_pres_feats, df2list
+from .helpers import (list2pd, default_dist_funcs, crack_egg, fill_missing,
+                      merge_pres_feats, df2list, times2df, TIME_FIELDS)
 
 class Egg(object):
     """
@@ -81,6 +82,34 @@ class Egg(object):
         matrix (optional).  If list_length is not passed, the length of the
         presented lists is assumed to be the length of the first list passed.
 
+    rec_onsets : list, np.ndarray, or pd.DataFrame (optional)
+        The time at which each recall started, in seconds from the start of
+        the recall period of its list.  Either a nested list shaped like rec
+        (subjects x lists x recalled items) or a DataFrame with the same
+        index as the rec DataFrame.  There must be one time for every
+        recalled item, including repeated recalls and recalls of items that
+        were not presented; use NaN (or None) for a time that is not known.
+        Times are expected to be in order of recall, but this is not
+        checked.  Needed for the 'irt' and 'lagcrl' analyses.  Default is
+        None (no recall times).
+
+    rec_offsets : list, np.ndarray, or pd.DataFrame (optional)
+        The time at which each recall ended (e.g. the end of the spoken
+        word), in seconds from the start of the recall period of its list.
+        Same format as rec_onsets, which must be given as well.  An offset
+        may not be earlier than the onset of the same recall.  Default is
+        None.
+
+    pres_onsets : list, np.ndarray, or pd.DataFrame (optional)
+        The time at which each item was presented, in seconds from the start
+        of its list.  Same format as rec_onsets, but shaped like pres.
+        Default is None (no presentation times).
+
+    pres_offsets : list, np.ndarray, or pd.DataFrame (optional)
+        The time at which the presentation of each item ended, in seconds
+        from the start of its list.  Same format as pres_onsets, which must
+        be given as well.  Default is None.
+
     Attributes
     ----------
 
@@ -104,6 +133,17 @@ class Egg(object):
         level represents the subject number and the second level represents the
         list (or presentation block) number.
 
+    rec_onsets, rec_offsets : Pandas.DataFrame or None
+        Onset and offset time of each recall, in seconds from the start of
+        the recall period of its list: DataFrames of floats with the same
+        index and columns as rec, and NaN where there is no recall (or the
+        time is not known).  None if the egg was made without them.
+
+    pres_onsets, pres_offsets : Pandas.DataFrame or None
+        Onset and offset time of each presented item, in seconds from the
+        start of its list: DataFrames of floats with the same index and
+        columns as pres.  None if the egg was made without them.
+
     n_subjects : int
         Number of subjects in the egg object
 
@@ -121,7 +161,8 @@ class Egg(object):
     def __init__(self, pres=None, rec=None, features=None, dist_funcs=None,
                  meta=None, subjgroup=None, subjname='Subject', listgroup=None,
                  listname='List', date_created=None, recmat=None,
-                 list_length=None):
+                 list_length=None, rec_onsets=None, rec_offsets=None,
+                 pres_onsets=None, pres_offsets=None):
 
         # handle if recmat is passed
         if recmat is not None:
@@ -168,6 +209,8 @@ class Egg(object):
                 self.date_created = time.strftime("%c")
             else:
                 self.date_created = date_created
+
+            self._set_times(rec_onsets, rec_offsets, pres_onsets, pres_offsets)
 
             return  # Early return - DataFrame path complete
         else:
@@ -241,6 +284,35 @@ class Egg(object):
         else:
             self.date_created = date_created
 
+        self._set_times(rec_onsets, rec_offsets, pres_onsets, pres_offsets)
+
+    def _set_times(self, rec_onsets, rec_offsets, pres_onsets, pres_offsets):
+        """
+        Checks the recall and presentation times and stores them as float
+        DataFrames shaped like self.rec and self.pres (or None)
+        """
+        given = dict(rec_onsets=rec_onsets, rec_offsets=rec_offsets,
+                     pres_onsets=pres_onsets, pres_offsets=pres_offsets)
+        for kind, like in (('rec', self.rec), ('pres', self.pres)):
+            onsets, offsets = given[kind + '_onsets'], given[kind + '_offsets']
+            if onsets is None and offsets is not None:
+                raise ValueError('%s_offsets were given without %s_onsets'
+                                 % (kind, kind))
+            if onsets is not None:
+                onsets = times2df(onsets, like, kind + '_onsets')
+            if offsets is not None:
+                offsets = times2df(offsets, like, kind + '_offsets')
+                early = (offsets < onsets).values
+                if early.any():
+                    row, col = np.argwhere(early)[0]
+                    raise ValueError(
+                        '%s_offsets must not be earlier than %s_onsets: item '
+                        '%d of list %r has onset %g s and offset %g s'
+                        % (kind, kind, col, like.index[row],
+                           onsets.iloc[row, col], offsets.iloc[row, col]))
+            setattr(self, kind + '_onsets', onsets)
+            setattr(self, kind + '_offsets', offsets)
+
     def get_pres_items(self):
         """
         Returns a df of presented items
@@ -273,6 +345,60 @@ class Egg(object):
             features = [features]
         return self.rec.map(lambda x: {k:v for k,v in x.items() if k != 'item'} if x is not None else None)
 
+    def get_rec_onsets(self):
+        """
+        Returns a df of the onset time of each recall
+
+        Returns
+        ----------
+        onsets : pandas.DataFrame or None
+            Seconds from the start of the recall period of each list, with
+            the same index (subject, list) and columns (recall position) as
+            egg.rec; NaN where there is no recall.  None if the egg has no
+            recall times.
+        """
+        return getattr(self, 'rec_onsets', None)
+
+    def get_rec_offsets(self):
+        """
+        Returns a df of the offset (end) time of each recall
+
+        Returns
+        ----------
+        offsets : pandas.DataFrame or None
+            Seconds from the start of the recall period of each list, with
+            the same index (subject, list) and columns (recall position) as
+            egg.rec; NaN where there is no recall.  None if the egg has no
+            recall offset times.
+        """
+        return getattr(self, 'rec_offsets', None)
+
+    def get_pres_onsets(self):
+        """
+        Returns a df of the onset time of each presented item
+
+        Returns
+        ----------
+        onsets : pandas.DataFrame or None
+            Seconds from the start of each list, with the same index
+            (subject, list) and columns (presentation position) as egg.pres.
+            None if the egg has no presentation times.
+        """
+        return getattr(self, 'pres_onsets', None)
+
+    def get_pres_offsets(self):
+        """
+        Returns a df of the offset (end) time of each presented item
+
+        Returns
+        ----------
+        offsets : pandas.DataFrame or None
+            Seconds from the start of each list, with the same index
+            (subject, list) and columns (presentation position) as egg.pres.
+            None if the egg has no presentation offset times.
+        """
+        return getattr(self, 'pres_offsets', None)
+
 
     def info(self):
         """
@@ -284,12 +410,24 @@ class Egg(object):
         print('Date created: ' + str(self.date_created))
         print('Meta data: ' + str(self.meta))
 
+        def describe(kind):
+            if getattr(self, kind + '_onsets', None) is None:
+                return 'no'
+            if getattr(self, kind + '_offsets', None) is None:
+                return 'onsets'
+            return 'onsets and offsets'
+        print('Recall times: ' + describe('rec') + '; presentation times: ' +
+              describe('pres'))
+
     def save(self, fname, compression='zlib'):
         """
         Save method for the Egg object
 
         The data will be saved as a 'egg' file, which is a dictionary containing
-        the elements of a Egg saved using `joblib`.
+        the elements of a Egg saved using `joblib`.  Recall and presentation
+        times (in seconds) are saved under the keys 'rec_onsets',
+        'rec_offsets', 'pres_onsets' and 'pres_offsets' (None for those the
+        egg does not have).
 
         Parameters
         ----------
@@ -315,6 +453,9 @@ class Egg(object):
             'date_created' : self.date_created,
             'meta' : self.meta
         }
+        for name in TIME_FIELDS:
+            times = getattr(self, name, None)
+            egg[name] = None if times is None else df2list(times)
 
         # if extension wasn't included, add it
         if fname[-4:]!='.egg':
@@ -342,26 +483,57 @@ class Egg(object):
         ----------
         new_egg : Egg data object
             A new egg holding only the requested subset of subjects and lists
+            (with their recall and presentation times, if the egg has them)
         """
         return crack_egg(self, subjects, lists)
 
     def to_dict(self):
+        """
+        Returns the egg's tables as lists of records (one per list)
+
+        Returns
+        ----------
+        egg_dict : dict
+            'pres' and 'rec': one dictionary per list, mapping position to
+            item.  If the egg has recall or presentation times, also
+            'rec_onsets', 'rec_offsets', 'pres_onsets' and/or 'pres_offsets':
+            one dictionary per list, mapping position to time in seconds.
+        """
         egg_dict = {
             'pres' : self.pres.to_dict(orient='records'),
             'rec' : self.rec.to_dict(orient='records'),
         }
+        for name in TIME_FIELDS:
+            times = getattr(self, name, None)
+            if times is not None:
+                egg_dict[name] = times.to_dict(orient='records')
         return egg_dict
 
     def to_json(self):
+        """
+        Returns the egg's tables as JSON strings
+
+        Returns
+        ----------
+        egg_dict : dict
+            The same keys as Egg.to_dict; each value is a JSON string holding
+            one record per list (times in seconds, null where there is no
+            item).
+        """
         egg_dict = {
             'pres' : self.pres.to_json(orient='records'),
             'rec' : self.rec.to_json(orient='records'),
         }
+        for name in TIME_FIELDS:
+            times = getattr(self, name, None)
+            if times is not None:
+                egg_dict[name] = times.to_json(orient='records')
         return egg_dict
 
     def analyze(self, analysis=None, **kwargs):
         """
-        Calls analyze function
+        Calls analyze function (see quail.analyze for the analyses and their
+        arguments)
         """
         return analyze(self, analysis=analysis, **kwargs)
 

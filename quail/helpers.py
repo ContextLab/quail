@@ -52,6 +52,112 @@ def list2pd(all_data, subjindex=None, listindex=None):
 
     return pd.concat(subs_list_of_dfs)
 
+# names of the optional timing fields of an Egg (all in seconds)
+TIME_FIELDS = ('rec_onsets', 'rec_offsets', 'pres_onsets', 'pres_offsets')
+
+def n_items(row):
+    """
+    Number of items in one row of egg.pres or egg.rec: the position of the
+    last cell that holds an item, plus one.  Padding cells ({'item': NaN} or
+    None) after the last item are not counted.
+    """
+    n = 0
+    for i, cell in enumerate(row):
+        if has_item(cell):
+            n = i + 1
+    return n
+
+def has_item(cell):
+    """True if a cell of egg.pres or egg.rec holds an item (is not padding)"""
+    if not isinstance(cell, dict) or 'item' not in cell:
+        return False
+    item = cell['item']
+    if item is None:
+        return False
+    return not (isinstance(item, (float, np.floating)) and np.isnan(item))
+
+def times2df(times, like, name):
+    """
+    Checks item times and puts them in a DataFrame shaped like `like`
+
+    Parameters
+    ----------
+    times : list, np.ndarray or pd.DataFrame
+        Times in seconds, as a nested list (subjects x lists x items; a
+        single subject can be given as lists x items) or as a DataFrame with
+        the same index as `like`.  None and NaN mark an unknown time.
+
+    like : pd.DataFrame
+        The items the times belong to (egg.rec or egg.pres)
+
+    name : str
+        Name of the field, for error messages (e.g. 'rec_onsets')
+
+    Returns
+    ----------
+    df : pd.DataFrame
+        Floats, with the index and columns of `like`; NaN where there is no
+        item or the time is unknown.
+
+    Raises
+    ----------
+    ValueError
+        If the times do not line up with the items: a different number of
+        subjects or lists, a list with fewer entries than it has items, a
+        time where there is no item, or a value that is not a number.
+    """
+    kind = 'recalled' if name.startswith('rec') else 'presented'
+    index = like.index
+    subjects = list(dict.fromkeys(index.get_level_values(0)))
+
+    if isinstance(times, pd.DataFrame):
+        if len(times.index) != len(index) or not (times.index == index).all():
+            raise ValueError(name + ' must have the same (subject, list) '
+                             'index as the ' + kind + ' items')
+        rows = [list(row) for row in times.values]
+    else:
+        def is_sequence(x):
+            return isinstance(x, (list, tuple, np.ndarray))
+        times = list(times) if is_sequence(times) else [times]
+        # lists x items for a single subject -> subjects x lists x items
+        if not all(is_sequence(lst) for sub in times
+                   for lst in (sub if is_sequence(sub) else [sub])):
+            times = [times]
+        if len(times) != len(subjects):
+            raise ValueError('%s has times for %d subject(s), but there are '
+                             '%d subject(s) of %s items'
+                             % (name, len(times), len(subjects), kind))
+        rows = []
+        for subject, sub in zip(subjects, times):
+            n_lists = int((index.get_level_values(0) == subject).sum())
+            if len(sub) > n_lists:
+                raise ValueError('%s has times for %d lists of subject %r, '
+                                 'who has %d list(s) of %s items'
+                                 % (name, len(sub), subject, n_lists, kind))
+            # as for the items, missing lists are assumed to be the last ones
+            if not all(is_sequence(lst) for lst in sub):
+                raise ValueError(name + ' must be a nested list: subjects x '
+                                 'lists x items')
+            rows.extend([list(lst) for lst in sub] + [[]] * (n_lists - len(sub)))
+
+    values = np.full(like.shape, np.nan)
+    for i, (label, row) in enumerate(zip(index, rows)):
+        try:
+            row = [np.nan if t is None else float(t) for t in row]
+        except (TypeError, ValueError):
+            raise ValueError('%s must hold numbers (seconds); list %r does '
+                             'not' % (name, label)) from None
+        n = n_items(like.iloc[i].values)
+        if len(row) < n:
+            raise ValueError('%s has %d time(s) for list %r, which has %d %s '
+                             'item(s): give one time per item (NaN if a time '
+                             'is unknown)' % (name, len(row), label, n, kind))
+        if not np.all(np.isnan(row[n:])):
+            raise ValueError('%s has more times for list %r than the list '
+                             'has %s items (%d)' % (name, label, kind, n))
+        values[i, :n] = row[:n]
+    return pd.DataFrame(values, index=index, columns=like.columns)
+
 def format2tidy(df, subjname, listname, subjgroup, analysis=None, position=0):
     """
     Long ("tidy") table of analysis results for plotting.
@@ -59,7 +165,12 @@ def format2tidy(df, subjname, listname, subjgroup, analysis=None, position=0):
     The table has one row per value of `df` and the columns 'Subject' (the
     first index level of `df`), `listname` (the second index level), the
     value (named after the analysis), `subjname` (the subject's label in
-    `subjgroup`) and, depending on the analysis, 'Position' or 'Feature'.
+    `subjgroup`) and, depending on the analysis, 'Position', 'Feature' or
+    'Output transition'.  For the 'irt' and 'lagcrl' analyses the value
+    column is 'Inter-response time (s)'; the extra column is 'Output
+    transition' for 'irt' (1 for the time between the first and second
+    response, and so on) and 'Position' (the lag) for 'lagcrl', as for
+    'lagcrp'.
     If `subjname` or `listname` is 'Subject', that column takes the place of
     the 'Subject' column.
     """
@@ -72,6 +183,8 @@ def format2tidy(df, subjname, listname, subjgroup, analysis=None, position=0):
         'fingerprint_temporal' : 'Clustering Score',
         'accuracy' : 'Accuracy',
         'temporal' : 'Temporal clustering score',
+        'irt' : 'Inter-response time (s)',
+        'lagcrl' : 'Inter-response time (s)',
     }
     melted_df = pd.melt(df.T)
     # the columns are taken by position: after melting, the first two are
@@ -91,7 +204,9 @@ def format2tidy(df, subjname, listname, subjgroup, analysis=None, position=0):
     extra = None
     if analysis in ['spc', 'pfr', 'pnr']:
         extra, base = 'Position', list(df.columns)
-    elif analysis == 'lagcrp':
+    elif analysis == 'irt':
+        extra, base = 'Output transition', list(df.columns)
+    elif analysis in ['lagcrp', 'lagcrl']:
         extra = 'Position'
         base = list(range(int(-len(df.columns.values)/2),int(len(df.columns.values)/2)+1))
     elif analysis in ['fingerprint', 'fingerprint_temporal']:
@@ -193,6 +308,13 @@ def stack_eggs(eggs, meta='concatenate'):
     new_egg : Egg data object
         A mega egg comprised of the input eggs stacked together
 
+    Notes
+    ----------
+    Recall and presentation times (rec_onsets, rec_offsets, pres_onsets,
+    pres_offsets; in seconds) are stacked along with the items.  If only some
+    of the eggs have a given kind of time, the stacked egg has it, with NaN
+    for every item of the eggs without it, and a warning is given.
+
     '''
     from .egg import Egg
 
@@ -212,7 +334,25 @@ def stack_eggs(eggs, meta='concatenate'):
     elif meta == 'separate':
         new_meta = list(egg.meta for egg in eggs)
 
-    return Egg(pres=pres, rec=rec, meta=new_meta)
+    times = {}
+    for name in TIME_FIELDS:
+        has = [getattr(egg, name, None) is not None for egg in eggs]
+        if not any(has):
+            continue
+        if not all(has):
+            warnings.warn('Only some of the stacked eggs have ' + name + ': '
+                          'the times of the other eggs are set to NaN.')
+        stacked = []
+        for egg in eggs:
+            df = getattr(egg, name, None)
+            if df is None:
+                like = egg.rec if name.startswith('rec') else egg.pres
+                df = pd.DataFrame(np.nan, index=like.index, columns=like.columns)
+            stacked.extend(df.loc[sub,:].values.tolist()
+                           for sub in df.index.levels[0].values.tolist())
+        times[name] = stacked
+
+    return Egg(pres=pres, rec=rec, meta=new_meta, **times)
 
 def is_nested_group(group):
     """
@@ -243,7 +383,8 @@ def crack_egg(egg, subjects=None, lists=None):
     Returns
     ----------
     new_egg : Egg data object
-        A sliced egg, good on a salad
+        A sliced egg, good on a salad.  Recall and presentation times, if
+        the egg has them, are sliced in the same way.
 
     '''
     from .egg import Egg
@@ -308,6 +449,14 @@ def crack_egg(egg, subjects=None, lists=None):
         opts['dist_funcs'] = egg.dist_funcs
     if hasattr(egg, 'meta') and egg.meta is not None:
         opts['meta'] = egg.meta
+
+    # recall and presentation times (eggs pickled whole by older versions
+    # of quail do not have these attributes)
+    for name in TIME_FIELDS:
+        times = getattr(egg, name, None)
+        if times is not None:
+            times = times.loc[idx[subjects,lists],times.columns]
+            opts[name] = [times.loc[sub,:].values.tolist() for sub in subjects]
 
     return Egg(pres=pres, rec=rec, **opts)
 

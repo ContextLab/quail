@@ -1,9 +1,10 @@
+import csv
 import os
+import json
 import pickle
 import string
 import time
 import warnings
-import pandas as pd
 
 # optional imports for speech decoding
 try:
@@ -31,10 +32,83 @@ def _is_audio(filename):
     return filename.lower().endswith(AUDIO_EXTENSIONS)
 
 
+def _parse_result(result):
+    """
+    Turns a Whisper result dictionary into a list of (WORD, ONSET, OFFSET)
+    tuples: cleaned upper-case words and times in seconds, rounded to
+    milliseconds (the precision of the saved transcript)
+    """
+    parsed = []
+    for segment in result['segments']:
+        # Ensure words are available
+        if 'words' in segment:
+            candidates = [(w['word'], w['start'], w['end'])
+                          for w in segment['words']]
+        else:
+            # Fallback if no word level timestamps (shouldn't happen with word_timestamps=True)
+            # Timestamps will be approximate segment level
+            candidates = [(t_word, segment['start'], segment['end'])
+                          for t_word in segment['text'].split()]
+        for word, onset, offset in candidates:
+            word = _clean_word(word)
+            if word:
+                parsed.append((word, round(float(onset), 3), round(float(offset), 3)))
+    return parsed
+
+
+def _write_transcript(path, words):
+    """Writes (WORD, ONSET, OFFSET) tuples as one WORD,ONSET,OFFSET line each"""
+    with open(path, 'w', newline='') as tfile:
+        writer = csv.writer(tfile, lineterminator='\n')
+        for word, onset, offset in words:
+            writer.writerow([word, '%.3f' % onset, '%.3f' % offset])
+
+
+def _load_saved(f, return_raw):
+    """
+    The result saved for audio file f by an earlier call with save=True, or
+    None if there is none (or it cannot be used)
+    """
+    from .load import load_transcript
+
+    # Only plain-data files are ever read back: the transcript (text) and
+    # the raw result (JSON).  The pickle written for backward compatibility
+    # is never loaded, because unpickling a file that happens to sit next
+    # to an audio file could run code from it.
+    if not return_raw:
+        if not os.path.isfile(f + '.txt'):
+            return None
+        try:
+            return load_transcript(f + '.txt')
+        except ValueError:
+            # not a WORD,ONSET,OFFSET file (e.g. plain text saved by an
+            # older version): decode again
+            return None
+    if not os.path.isfile(f + '.json'):
+        return None
+    try:
+        with open(f + '.json', 'r') as jfile:
+            return json.load(jfile)
+    except ValueError:
+        return None
+
+
+def _jsonable(value):
+    """numpy scalars and arrays in a Whisper result, as plain Python values"""
+    if hasattr(value, 'tolist'):
+        return value.tolist()
+    raise TypeError('cannot save %r as JSON' % type(value))
+
+
 def decode_speech(path, model_size='base', save=False, return_raw=False,
-                  return_dict=False, **kwargs):
+                  return_dict=False, overwrite=False, **kwargs):
     """
     Decode speech for a file or folder and return results using OpenAI Whisper.
+
+    If an audio file has already been decoded and saved (see `save`), it is
+    not decoded again: the saved results are read and returned, whatever
+    model and options they were made with.  Pass overwrite=True to decode
+    again.
 
     Parameters
     ----------
@@ -47,11 +121,31 @@ def decode_speech(path, model_size='base', save=False, return_raw=False,
         Default is 'base'.
 
     save : boolean
-        False by default. If true, saves results object (pickle) and text transcript.
+        False by default. If True, three files are written next to each
+        audio file that is decoded: the transcript, <audio file>.txt, and
+        the full Whisper result dictionary, as <audio file>.json and as
+        <audio file>.p (a pickle, as earlier versions wrote; quail never
+        reads it back).  The transcript
+        is a text file with one line per decoded word, in the order spoken:
+        WORD,ONSET,OFFSET, where ONSET and OFFSET are in seconds from the
+        start of the audio file, with 3 decimals (e.g. ROSE,1.240,1.800).
+        It is empty if no words were decoded.  quail.load_transcript reads
+        it.
 
     return_raw : boolean
         If True, returns the full Whisper result dictionary.
-        If False (default), returns a list of (WORD, START, END) tuples.
+        If False (default), returns a list of (WORD, ONSET, OFFSET) tuples.
+
+    overwrite : boolean
+        What to do with an audio file whose saved result already exists
+        (<audio file>.txt, or <audio file>.json if return_raw is True).  If
+        False (default), the file is not decoded: the result is read from
+        the saved file,
+        so that corrections made by hand to the transcript are kept, and
+        model_size and **kwargs have no effect for that file; the Whisper
+        model is not even loaded if no file needs decoding.  If True, the
+        file is decoded again (and, if save is True, the saved files are
+        replaced).
 
     return_dict : boolean
         If True, returns a dictionary with the path of each decoded file as
@@ -65,10 +159,15 @@ def decode_speech(path, model_size='base', save=False, return_raw=False,
     ----------
     words : list of tuples, list of lists of tuples, or dict
         For one audio file, the result for that file: a list with one
-        (WORD, START, END) tuple per decoded word, in the order spoken, where
-        WORD is the upper-case word without surrounding punctuation and START
-        and END are its onset and offset in seconds from the start of the
-        file (or, if return_raw is True, the Whisper result dictionary).
+        (WORD, ONSET, OFFSET) tuple per decoded word, in the order spoken,
+        where WORD is the upper-case word (str) without surrounding
+        punctuation and ONSET and OFFSET are the times (float) at which the
+        word starts and ends, in seconds from the start of the audio file,
+        rounded to milliseconds (or, if return_raw is True, the Whisper
+        result dictionary).  The text, onsets and offsets are always
+        returned together; to separate them:
+        `words, onsets, offsets = zip(*result)` (for a result that is not
+        empty).
 
         For a folder, a list with one such result per audio file, in sorted
         order of file name. (A folder holding a single audio file gives that
@@ -111,16 +210,27 @@ def decode_speech(path, model_size='base', save=False, return_raw=False,
                          ", ".join(AUDIO_EXTENSIONS) +
                          ") or directory of audio files.")
 
-    # Load model
-    print(f"Loading Whisper model: {model_size}...")
-    model = whisper.load_model(model_size)
-    print("Model loaded.")
+    # the model is loaded when the first file that needs decoding is reached
+    model = None
 
     # initialize results
     results = []
 
     # loop over files
     for i, f in enumerate(files):
+        if not overwrite:
+            saved = _load_saved(f, return_raw)
+            if saved is not None:
+                print('Using the saved results for file ' + str(i+1) + ' of ' +
+                      str(len(files)) + f": {f} (overwrite=True decodes it again)")
+                results.append(saved)
+                continue
+
+        if model is None:
+            print(f"Loading Whisper model: {model_size}...")
+            model = whisper.load_model(model_size)
+            print("Model loaded.")
+
         print('Decoding file ' + str(i+1) + ' of ' + str(len(files)) + f": {f}")
         start = time.time()
 
@@ -132,40 +242,22 @@ def decode_speech(path, model_size='base', save=False, return_raw=False,
         except Exception as e:
             raise RuntimeError(f"Could not decode {f}: {e}") from e
 
-        if return_raw:
-            parsed = result
-        else:
-            # Parse into (WORD, START, END) format matching Quail legacy
-            parsed = []
-            for segment in result['segments']:
-                # Ensure words are available
-                if 'words' in segment:
-                    candidates = [(w['word'], w['start'], w['end'])
-                                  for w in segment['words']]
-                else:
-                    # Fallback if no word level timestamps (shouldn't happen with word_timestamps=True)
-                    # Timestamps will be approximate segment level
-                    candidates = [(t_word, segment['start'], segment['end'])
-                                  for t_word in segment['text'].split()]
-                for word, onset, offset in candidates:
-                    word = _clean_word(word)
-                    if word:
-                        parsed.append((word, onset, offset))
+        # (WORD, ONSET, OFFSET) tuples
+        words = _parse_result(result)
 
         # Save
         if save:
-            # save raw pickle
+            # save the raw result: as JSON (the copy that is read back) and
+            # as a pickle (as earlier versions did; never read by quail)
+            with open(f + ".json", "w") as jfile:
+                json.dump(result, jfile, default=_jsonable)
             with open(f + ".p", "wb") as pfile:
                 pickle.dump(result, pfile)
 
-            # save text
-            if not return_raw:
-                 pd.DataFrame(parsed).to_csv(f + '.txt', header=False, index=False)
-            else:
-                with open(f + '.txt', 'w') as tfile:
-                    tfile.write(result['text'])
+            # save the transcript: one WORD,ONSET,OFFSET line per word
+            _write_transcript(f + '.txt', words)
 
-        results.append(parsed)
+        results.append(result if return_raw else words)
 
         print('Finished in ' + str(round(time.time()-start,2)) + ' seconds.')
 

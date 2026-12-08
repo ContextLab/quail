@@ -2,6 +2,68 @@ import numpy as np
 from .recmat import recall_matrix, list_lengths
 from ..helpers import nanmean
 
+def counted_transitions(rec, n_items):
+    """
+    The transitions of one recall list that count for lag-based analyses
+    (lag-CRP, lag-CRL).
+
+    A transition between two successive recalls counts only when both are
+    correct recalls (items from the list) that have not been recalled earlier
+    in the same list.
+
+    Parameters
+    ----------
+    rec : sequence of floats
+        Presentation positions (1-indexed) in order of recall; NaN marks an
+        intrusion (in place) or padding (at the end)
+
+    n_items : int
+        Number of items presented on this list
+
+    Yields
+    ----------
+    i : int
+        Output position (0-indexed) of the first recall of the transition;
+        the transition is from rec[i] to rec[i + 1]
+    a, b : int
+        Presentation positions (1-indexed) of the two recalls; the lag is
+        b - a
+    available : numpy array of ints
+        Presentation positions (1-indexed) not yet recalled when the
+        transition was made (b is one of them, a is not)
+    """
+    rec = np.asarray(rec, dtype=float).ravel()
+
+    def position(x):
+        if np.isfinite(x) and x == int(x) and 1 <= x <= n_items:
+            return int(x)
+        return None
+
+    recalled = np.zeros(n_items + 1, dtype=bool)  # indexed by position
+
+    for i in range(len(rec) - 1):
+        a, b = position(rec[i]), position(rec[i + 1])
+        a_is_new = a is not None and not recalled[a]
+        if a is not None:
+            recalled[a] = True
+        # both items must be correct recalls made for the first time
+        # (recalled[b] also covers an immediate repeat, b == a)
+        if not a_is_new or b is None or recalled[b]:
+            continue
+        yield i, a, b, np.flatnonzero(~recalled[1:]) + 1
+
+def check_ts(ts, width):
+    """
+    Largest absolute lag to return: `ts`, or `width` (the list length) if ts
+    is not given.  Raises ValueError unless it is an integer from 1 to width.
+    """
+    if not ts:
+        return int(width)
+    if ts != int(ts) or not 1 <= ts <= width:
+        raise ValueError('ts must be an integer between 1 and the list '
+                         'length (%d), got %r' % (width, ts))
+    return int(ts)
+
 def lagcrp_helper(egg, match='exact', distance='euclidean',
                   ts=None, features=None):
     """
@@ -64,28 +126,11 @@ def lagcrp_helper(egg, match='exact', distance='euclidean',
         n_items : number of items presented on this list
         width : largest lag in the output (the padded list length)
         """
-        rec = np.asarray(rec, dtype=float).ravel()
-
-        def position(x):
-            if np.isfinite(x) and x == int(x) and 1 <= x <= n_items:
-                return int(x)
-            return None
-
         actual = np.zeros(2 * width + 1)
         possible = np.zeros(2 * width + 1)
-        recalled = np.zeros(n_items + 1, dtype=bool)  # indexed by position
 
-        for i in range(len(rec) - 1):
-            a, b = position(rec[i]), position(rec[i + 1])
-            a_is_new = a is not None and not recalled[a]
-            if a is not None:
-                recalled[a] = True
-            # both items must be correct recalls made for the first time
-            # (recalled[b] also covers an immediate repeat, b == a)
-            if not a_is_new or b is None or recalled[b]:
-                continue
+        for i, a, b, available in counted_transitions(rec, n_items):
             actual[b - a + width] += 1
-            available = np.flatnonzero(~recalled[1:]) + 1
             possible[available - a + width] += 1
 
         # a lag that was never possible (0/0) is NaN, not 0; lag 0 never is
@@ -116,12 +161,7 @@ def lagcrp_helper(egg, match='exact', distance='euclidean',
         return np.array(lagcrp)
 
     width = egg.list_length
-    if not ts:
-        ts = width
-    elif ts != int(ts) or not 1 <= ts <= width:
-        raise ValueError('ts must be an integer between 1 and the list '
-                         'length (%d), got %r' % (width, ts))
-    ts = int(ts)
+    ts = check_ts(ts, width)
 
     opts = dict(match=match, distance=distance, features=features)
     if match == 'exact':

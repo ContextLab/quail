@@ -8,6 +8,7 @@ from .spc import spc_helper
 from .pnr import pnr_helper
 from .lagcrp import lagcrp_helper
 from .clustering import fingerprint_helper
+from .irt import irt_helper, lagcrl_helper
 
 analyses = {
     'accuracy' : accuracy_helper,
@@ -16,14 +17,17 @@ analyses = {
     'pnr' : pnr_helper,
     'lagcrp' : lagcrp_helper,
     'fingerprint' : fingerprint_helper,
-    'temporal' : fingerprint_helper
+    'temporal' : fingerprint_helper,
+    'irt' : irt_helper,
+    'lagcrl' : lagcrl_helper
 }
 
 # main analysis function
 def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
             listname=None, analysis=None, position=0, permute=False,
             n_perms=1000, parallel=False, match='exact',
-            distance='euclidean', features=None, ts=None, n_jobs=-1):
+            distance='euclidean', features=None, ts=None, n_jobs=-1,
+            irt_from='onset'):
     """
     General analysis function that groups data by subject/list number and performs analysis.
 
@@ -57,7 +61,19 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
 
     analysis : string
         This is the analysis you want to run.  Can be accuracy, spc, pfr,
-        pnr, lagcrp, temporal or fingerprint
+        pnr, lagcrp, temporal, fingerprint, irt or lagcrl.
+
+        The last two need an egg with recall times (rec_onsets) and give
+        times in seconds.  'irt' is the inter-response time by output
+        transition: column k (1, 2, ...) is the time between the k-th and
+        the (k+1)-th response of a list.  All responses count, including
+        repeated recalls and recalls of items that were not presented,
+        because it is a measure of output timing.  'lagcrl' is the
+        conditional response latency: the mean inter-response time of
+        transitions as a function of lag, with the columns of lagcrp (one
+        per lag) and the same rule for which transitions count (both recalls
+        are list items not recalled before).  In both, a value is NaN where
+        there is no such transition, and lists are averaged skipping NaN.
 
     position : int
         Optional argument for pnr analysis.  Defines encoding position of item
@@ -102,14 +118,21 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         analyses).  Default is all features of the egg.
 
     ts : int
-        Optional argument for the lagcrp analysis: the largest absolute lag
-        to return, so that the result has one column per lag from -ts to ts
+        Optional argument for the lagcrp and lagcrl analyses: the largest
+        absolute lag to return, so that the result has one column per lag from -ts to ts
         (the column for lag 0 is NaN).  Must be between 1 and the list
         length.  Default (None) is the list length.
 
     n_jobs : int
         Number of parallel jobs when parallel=True. Default is -1 (all cores).
 
+    irt_from : str ('onset' or 'offset')
+        Optional argument for the irt and lagcrl analyses: how the
+        inter-response time is measured.  If 'onset' (default), from the
+        onset of one response to the onset of the next.  If 'offset', from
+        the offset (end) of one response to the onset of the next, i.e. the
+        silent gap between them; the egg must then have recall offset times
+        (rec_offsets).  For these two analyses match must be 'exact'.
 
     Returns
     ----------
@@ -122,7 +145,8 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
 
     if analysis not in analyses.keys():
         raise ValueError('Analysis not recognized. Choose one of the following: '
-                        'accuracy, spc, pfr, pnr, lagcrp, fingerprint, temporal')
+                        'accuracy, spc, pfr, pnr, lagcrp, fingerprint, '
+                        'temporal, irt, lagcrl')
 
     from ..egg import FriedEgg
 
@@ -165,8 +189,13 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         opts.update({'features' : ['Temporal']})
     if analysis in ['temporal', 'fingerprint']:
         opts.update({'permute' : permute, 'n_perms' : n_perms})
-    if analysis == 'lagcrp':
+    if analysis in ['lagcrp', 'lagcrl']:
         opts.update({'ts' : ts})
+    if analysis in ['irt', 'lagcrl']:
+        opts.update({'irt_from' : irt_from})
+    if analysis == 'irt':
+        # the same columns for every chunk of the egg
+        opts.update({'n_transitions' : max(egg.rec.shape[1] - 1, 0)})
 
     return FriedEgg(data=_analyze_chunk(egg, **opts), analysis=analysis,
                     list_length=egg.list_length, n_lists=egg.n_lists,
@@ -317,7 +346,10 @@ def _analyze_chunk(data, subjgroup=None, subjname='Subject', listgroup=None,
         opts = dict()
         if analysis_type == 'fingerprint':
             opts.update({'columns' : features})
-        elif analysis_type == 'lagcrp':
+        elif analysis_type == 'irt':
+            # one column per output transition, counted from 1
+            opts.update({'columns' : range(1, len(result) + 1)})
+        elif analysis_type in ['lagcrp', 'lagcrl']:
             # one column per lag, centered on lag 0
             max_lag = (len(result) - 1) // 2
             opts.update({'columns' : range(-max_lag, max_lag + 1)})

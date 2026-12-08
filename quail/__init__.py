@@ -1,6 +1,6 @@
 from importlib.metadata import version
 
-from .load import load, load_example_data, load_egg, loadEL
+from .load import load, load_example_data, load_egg, loadEL, load_transcript
 from .egg import Egg, FriedEgg
 from .analysis.analysis import analyze
 from .plot import plot
