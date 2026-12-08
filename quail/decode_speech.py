@@ -1,4 +1,5 @@
 import csv
+import importlib.util
 import os
 import json
 import pickle
@@ -6,12 +7,12 @@ import string
 import time
 import warnings
 
-# optional imports for speech decoding
-try:
-    import whisper
-    HAS_WHISPER = True
-except ImportError:
-    HAS_WHISPER = False
+from ._lazy import lazy_import
+
+# whether openai-whisper was installed when quail was imported. whisper itself
+# is imported (and, if missing, installed) by decode_speech when the first
+# file needs decoding: see quail/_lazy.py
+HAS_WHISPER = importlib.util.find_spec('whisper') is not None
 
 # audio file extensions that are decoded (matched without regard to case)
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".m4a", ".flac")
@@ -185,10 +186,20 @@ def decode_speech(path, model_size='base', save=False, return_raw=False,
         If path is neither an audio file nor a folder.
     RuntimeError
         If a file cannot be decoded. The message names the file.
-    """
+    ImportError
+        If a file needs decoding, openai-whisper is not installed and it
+        cannot be installed (see Notes).
 
-    if not HAS_WHISPER:
-        raise ImportError("openai-whisper not installed. pip install openai-whisper")
+    Notes
+    ----------
+    openai-whisper (the "speech-decoding" extra of quail; it brings PyTorch,
+    a download of about 2 GB) is not imported until a file needs decoding.
+    If it is missing, it is installed into the running Python environment at
+    that point (a line saying so is printed to standard error). To turn that
+    off, call `quail.set_autoinstall(False)` or set the environment variable
+    QUAIL_AUTO_INSTALL=0: a missing package then raises an ImportError naming
+    the command to run, `pip install "quail[speech-decoding]"`.
+    """
 
     path = os.fspath(path)
 
@@ -227,6 +238,7 @@ def decode_speech(path, model_size='base', save=False, return_raw=False,
                 continue
 
         if model is None:
+            whisper = lazy_import('whisper', purpose='decoding speech')
             print(f"Loading Whisper model: {model_size}...")
             model = whisper.load_model(model_size)
             print("Model loaded.")

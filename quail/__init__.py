@@ -8,6 +8,7 @@ from .helpers import stack_eggs, crack_egg, recmat2egg, df2list
 from .decode_speech import decode_speech
 from .fingerprint import Fingerprint, OptimalPresenter
 from .distance import *
+from ._lazy import set_autoinstall
 
 
 __version__ = version('quail')

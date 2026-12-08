@@ -2,10 +2,17 @@
 Reads eggs saved by quail 0.2.x
 
 Up to version 0.2.2, quail saved eggs as HDF5 files written by the `deepdish`
-library (on top of PyTables). This module reads those files with `h5py`, an
-optional dependency of quail, installed with::
+library (on top of PyTables). This module reads those files with `h5py` (and
+`hdf5plugin`, for files compressed with blosc), optional dependencies of quail
+that make up its "legacy" extra::
 
     pip install "quail[legacy]"
+
+They are imported when a file is read, not when quail is imported, and are
+installed into the running Python environment at that point if they are
+missing. To turn the installation off, call `quail.set_autoinstall(False)` or
+set the environment variable QUAIL_AUTO_INSTALL=0: a missing package then
+raises an ImportError that names the command above.
 
 The functions below follow the loading rules of deepdish 0.3.7
 (`deepdish.io.hdf5io`, I/O version 12) and the way PyTables 3 stores
@@ -42,10 +49,10 @@ import types
 import numpy as np
 import pandas as pd
 
+from ._lazy import lazy_import
+
 # first bytes of every HDF5 file
 HDF5_SIGNATURE = b'\x89HDF\r\n\x1a\n'
-
-_INSTALL = 'pip install "quail[legacy]"'
 
 _DEEPDISH_PREFIX = 'DEEPDISH_IO'
 _DEEPDISH_UNPACK = _DEEPDISH_PREFIX + '_DEEPDISH_IO_UNPACK'
@@ -114,7 +121,9 @@ def load_legacy_egg(path):
     ImportError
         If h5py is not installed, or if the file is compressed with a filter
         (such as blosc, the default in quail 0.2.x) that needs hdf5plugin and
-        hdf5plugin is not installed
+        hdf5plugin is not installed, and the missing package cannot be
+        installed: installation on first use is turned off (see
+        `quail.set_autoinstall`), or it failed
     ValueError
         If the file is not a quail 0.2.x egg, or holds a pickled object that
         cannot be loaded safely
@@ -156,7 +165,9 @@ def load_legacy_fegg(path):
     Raises
     ----------
     ImportError
-        If h5py (or hdf5plugin, when the file needs it) is not installed
+        If h5py (or hdf5plugin, when the file needs it) is not installed and
+        cannot be installed: installation on first use is turned off (see
+        `quail.set_autoinstall`), or it failed
     ValueError
         If the file is not a quail 0.2.x fried egg, or its results table is of
         a kind that cannot be read
@@ -204,7 +215,9 @@ def read_legacy_file(path):
     Raises
     ----------
     ImportError
-        If h5py (or hdf5plugin, when the file needs it) is not installed
+        If h5py (or hdf5plugin, when the file needs it) is not installed and
+        cannot be installed: installation on first use is turned off (see
+        `quail.set_autoinstall`), or it failed
     ValueError
         If the file is not an HDF5 file, or holds something that cannot be
         read
@@ -216,12 +229,8 @@ def read_legacy_file(path):
     if not is_legacy_egg(path):
         raise ValueError(repr(path) + " is not a quail 0.2.x egg: it is not "
                          "an HDF5 file")
-    try:
-        import h5py
-    except ImportError as e:
-        raise ImportError(
-            repr(path) + " is in the HDF5 format of quail 0.2.x eggs, and "
-            "reading it requires h5py. Install it with: " + _INSTALL) from e
+    h5py = lazy_import('h5py', purpose='reading ' + repr(path) + ', which is '
+                       'in the HDF5 format of quail 0.2.x eggs')
 
     try:
         with h5py.File(path, 'r') as h5file:
@@ -599,14 +608,10 @@ class _Reader(object):
             if not self.plugins_loaded:
                 # importing hdf5plugin registers its filters (blosc, the
                 # default compression of quail 0.2.x, among them) with HDF5
-                try:
-                    import hdf5plugin  # noqa: F401
-                except ImportError as e:
-                    raise ImportError(
-                        repr(self.path) + " holds data compressed with the " +
-                        repr(name) + " filter, which h5py cannot decode on "
-                        "its own: reading it requires hdf5plugin. Install it "
-                        "with: " + _INSTALL) from e
+                lazy_import('hdf5plugin', purpose='reading ' + repr(self.path) +
+                            ', which holds data compressed with the ' +
+                            repr(name) + ' filter that h5py cannot decode '
+                            'on its own')
                 self.plugins_loaded = True
             if not h5py.h5z.filter_avail(code):
                 raise self._error(dataset.name, "is compressed with the " + repr(name) +
