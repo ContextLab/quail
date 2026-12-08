@@ -391,11 +391,14 @@ class OptimalPresenter(object):
                                  features=features, seed=seed)
                        for seed in seeds]
         elif method=='best_stick':
-            results = _run_perms(stick_perm, seeds, parallel, self, egg,
-                                 dist_dict, strategy, fingerprint, features)
+            results = _run_perms(_stick_candidate, seeds, parallel, pres,
+                                 dist_dict, strategy, fingerprint, features,
+                                 self.get_params('alpha'),
+                                 self.get_params('tau'))
         elif method=='best_choice':
-            results = _run_perms(choice_perm, seeds, parallel, self, egg,
-                                 dist_dict, fingerprint, features)
+            results = _run_perms(_choice_candidate, seeds, parallel, pres,
+                                 feature_dicts, dist_dict, fingerprint,
+                                 features, self.get_params('tau'))
 
         weights = np.array([x[0] for x in results], dtype=float)
         orders = np.array([x[1] for x in results])
@@ -448,12 +451,45 @@ def _resolve_features(egg, fp_features):
 
 def _sample(rng, counts):
     """
-    Samples an index with probability proportional to counts (a 'stick' where
-    index i takes up counts[i] units). Falls back to a uniform choice if the
-    stick is empty.
+    Draws one index with probability proportional to its weight: the draw of
+    the 'stick breaking' methods.
+
+    A 'stick' is a line cut into pieces, one per index; picking a point on
+    the stick uniformly at random picks index i with probability
+    (length of piece i) / (length of the stick). quail used to build the
+    stick as a list holding index i int(counts[i]) times and pick one element
+    of that list uniformly. That is a draw from the categorical distribution
+    with p[i] = floor(counts[i]) / sum(floor(counts)), which is what
+    rng.choice(n, p=p) draws, without building the list.
+
+    Parameters
+    ----------
+    rng : np.random.RandomState (or the np.random module)
+        Source of random numbers. Exactly one draw is made.
+
+    counts : array-like
+        Weights, one per index. They need not sum to 1 (they are normalised).
+        A weight is rounded down to a whole number of units, as a piece of the
+        old stick was, so a weight below 1 counts as 0 (the callers scale
+        their weights by 100). A weight that is not a positive finite number
+        (NaN, infinite, zero or negative) counts as 0: that index is never
+        drawn. If no index has a positive weight the draw is uniform over all
+        indices, so a reordering can always continue.
+
+    Returns
+    ----------
+    index : int
+        The index drawn, between 0 and len(counts) - 1
+
+    Raises
+    ----------
+    ValueError
+        If counts is empty
     """
-    counts = np.nan_to_num(np.asarray(counts, dtype=float), nan=0.0,
-                           posinf=0.0, neginf=0.0)
+    counts = np.asarray(counts, dtype=float).ravel()
+    if counts.size == 0:
+        raise ValueError('Cannot sample from an empty set of weights')
+    counts = np.nan_to_num(counts, nan=0.0, posinf=0.0, neginf=0.0)
     counts = np.floor(np.clip(counts, 0, None))
     total = counts.sum()
     if total <= 0:
@@ -475,8 +511,21 @@ def order_stick(presenter, egg, dist_dict, strategy, fingerprint,
     # get params needed for list reordering
     if features is None:
         features = presenter.get_params('fingerprint').get_features()
-    alpha = presenter.get_params('alpha')
-    tau = presenter.get_params('tau')
+
+    inds_used = _stick_indices(pres, dist_dict, strategy, fingerprint,
+                               features, presenter.get_params('alpha'),
+                               presenter.get_params('tau'), rng)
+
+    return Egg(pres=[list(pres[inds_used])], rec=[list(pres[inds_used])],
+               features=[list(feature_dicts[inds_used])],
+               dist_funcs=dist_funcs)
+
+def _stick_indices(pres, dist_dict, strategy, fingerprint, features, alpha,
+                   tau, rng):
+    """
+    The 'stick' order of a list, as indices into pres (the presented items)
+    """
+
     weights = np.asarray(fingerprint, dtype=float).ravel()
 
     # invert the weights if strategy is destabilize
@@ -486,24 +535,31 @@ def order_stick(presenter, egg, dist_dict, strategy, fingerprint,
     # a 'stick' of feature weights
     feature_stick = np.power(weights, alpha) * 100
 
+    # distances as arrays, if dist_dict comes from compute_distances_dict
+    position = _positions(dist_dict, pres)
+
     # start with a random item
     idx = int(rng.choice(len(pres), 1)[0])
     inds_used = [idx]
+    used = set(inds_used)
 
     # loop over the rest of the list
     for i in range(len(pres)-1):
-
-        current_word = pres[inds_used[-1]]
 
         # sample a feature from the stick
         feature_sample = features[_sample(rng, feature_stick)]
 
         # indices left
-        inds_left = [ind for ind in range(len(pres)) if ind not in inds_used]
+        inds_left = [ind for ind in range(len(pres)) if ind not in used]
 
         # distances from the current item to the remaining ones
-        dists_left = np.array([float(np.squeeze(dist_dict[current_word][pres[ind]][feature_sample]))
-                               for ind in inds_left])
+        if position is not None:
+            dists_left = dist_dict.matrix(feature_sample)[
+                position[inds_used[-1]], position[inds_left]]
+        else:
+            current_word = pres[inds_used[-1]]
+            dists_left = np.array([float(np.squeeze(dist_dict[current_word][pres[ind]][feature_sample]))
+                                   for ind in inds_left])
 
         # normalize distances
         dists_left_max = np.max(dists_left)
@@ -518,10 +574,9 @@ def order_stick(presenter, egg, dist_dict, strategy, fingerprint,
         # sample the next item from a 'stick' of similarities
         pick = _sample(rng, np.power(dists_left_inv, tau) * 100)
         inds_used.append(inds_left[pick])
+        used.add(inds_left[pick])
 
-    return Egg(pres=[list(pres[inds_used])], rec=[list(pres[inds_used])],
-               features=[list(feature_dicts[inds_used])],
-               dist_funcs=dist_funcs)
+    return inds_used
 
 def order_choice(presenter, egg, dist_dict, fingerprint, features=None,
                  rng=None):
@@ -543,24 +598,39 @@ def order_choice(presenter, egg, dist_dict, fingerprint, features=None,
     if features is None:
         features = presenter.get_params('fingerprint').features
 
+    inds_used = _choice_indices(pres, feature_dicts, dist_dict, fingerprint,
+                                features, tau, rng)
+
+    return Egg(pres=[list(pres[inds_used])], rec=[list(pres[inds_used])],
+               features=[list(feature_dicts[inds_used])],
+               dist_funcs=dist_funcs)
+
+def _choice_indices(pres, feature_dicts, dist_dict, fingerprint, features,
+                    tau, rng):
+    """
+    The 'choice' order of a list, as indices into pres (the presented items)
+    """
+
     target = np.array(fingerprint, dtype=float, ndmin=2)
+    pres_list = list(pres)
 
     # start with a random item
     idx = int(rng.choice(len(pres), 1)[0])
     inds_used = [idx]
+    used = set(inds_used)
 
     # loop over the rest of the list
     for i in range(len(pres)-1):
 
         # indices left
-        inds_left = [ind for ind in range(len(pres)) if ind not in inds_used]
+        inds_left = [ind for ind in range(len(pres)) if ind not in used]
 
         # get weights if each item was added
         weights = np.zeros((len(inds_left), len(features)))
         for row, ind in enumerate(inds_left):
             candidate = inds_used + [ind]
             weights[row,:] = compute_feature_weights_dict(
-                list(pres),
+                pres_list,
                 list(pres[candidate]),
                 list(feature_dicts[candidate]),
                 dist_dict,
@@ -572,10 +642,9 @@ def order_choice(presenter, egg, dist_dict, fingerprint, features=None,
             dist = cdist(target, weights, 'correlation').ravel()
         pick = _sample(rng, dist * tau * 100)
         inds_used.append(inds_left[pick])
+        used.add(inds_left[pick])
 
-    return Egg(pres=[list(pres[inds_used])], rec=[list(pres[inds_used])],
-               features=[list(feature_dicts[inds_used])],
-               dist_funcs=dist_funcs)
+    return inds_used
 
 # function to run 1 perm for the permutation list re-sorting method
 def rand_perm(pres, features_list, dist_dict, dist_funcs, features=None,
@@ -598,32 +667,53 @@ def rand_perm(pres, features_list, dist_dict, dist_funcs, features=None,
 
     return weights, idx
 
-def _weights_and_order(egg, regg, dist_dict, features):
-    """Fingerprint of a reordered egg, and its order as indices into egg"""
-    egg_pres = list(parse_egg(egg)[0])
-    regg_pres, regg_rec, regg_features, regg_dist_funcs = parse_egg(regg)
-    regg_pres = list(regg_pres)
-
-    # get the order
-    idx = [egg_pres.index(r) for r in regg_pres]
+def _weights_and_order(pres, inds_used, dist_dict, features, feature_dicts=None):
+    """
+    Fingerprint of the list pres reordered by inds_used, and the order as
+    indices into pres (an item that is presented twice is given the index of
+    its first presentation)
+    """
+    first = {}
+    for i, item in enumerate(pres):
+        first.setdefault(item, i)
+    reordered = list(pres[inds_used])
+    idx = [first[item] for item in reordered]
 
     # compute weights
-    weights = compute_feature_weights_dict(regg_pres, regg_pres,
-                                           list(regg_features), dist_dict,
-                                           features=features)
+    weights = compute_feature_weights_dict(
+        reordered, reordered,
+        [] if feature_dicts is None else list(feature_dicts[inds_used]),
+        dist_dict, features=features)
     return weights, idx
+
+def _stick_candidate(pres, dist_dict, strategy, fingerprint, features, alpha,
+                     tau, seed):
+    """One 'stick' reordering of the items pres: its fingerprint and order"""
+    rng = np.random.RandomState(seed)
+    inds_used = _stick_indices(pres, dist_dict, strategy, fingerprint,
+                               features, alpha, tau, rng)
+    return _weights_and_order(pres, inds_used, dist_dict, features)
+
+def _choice_candidate(pres, feature_dicts, dist_dict, fingerprint, features,
+                      tau, seed):
+    """One 'choice' reordering of the items pres: its fingerprint and order"""
+    rng = np.random.RandomState(seed)
+    inds_used = _choice_indices(pres, feature_dicts, dist_dict, fingerprint,
+                                features, tau, rng)
+    return _weights_and_order(pres, inds_used, dist_dict, features,
+                              feature_dicts)
 
 def stick_perm(presenter, egg, dist_dict, strategy, fingerprint,
                features=None, seed=None):
     """Computes weights for one reordering using stick-breaking method"""
 
-    rng = np.random.RandomState(seed)
+    pres, rec, feature_dicts, dist_funcs = parse_egg(egg)
+    if features is None:
+        features = presenter.get_params('fingerprint').get_features()
 
-    # reorder
-    regg = order_stick(presenter, egg, dist_dict, strategy, fingerprint,
-                       features=features, rng=rng)
-
-    return _weights_and_order(egg, regg, dist_dict, features)
+    return _stick_candidate(pres, dist_dict, strategy, fingerprint, features,
+                            presenter.get_params('alpha'),
+                            presenter.get_params('tau'), seed)
 
 def choice_perm(presenter, egg, dist_dict, fingerprint, features=None,
                 seed=None):
@@ -632,13 +722,53 @@ def choice_perm(presenter, egg, dist_dict, fingerprint, features=None,
     target fingerprint
     """
 
-    rng = np.random.RandomState(seed)
+    pres, rec, feature_dicts, dist_funcs = parse_egg(egg)
+    if features is None:
+        features = presenter.get_params('fingerprint').features
 
-    # reorder
-    regg = order_choice(presenter, egg, dist_dict, fingerprint,
-                        features=features, rng=rng)
+    return _choice_candidate(pres, feature_dicts, dist_dict, fingerprint,
+                             features, presenter.get_params('tau'), seed)
 
-    return _weights_and_order(egg, regg, dist_dict, features)
+class _DistanceDict(dict):
+    """
+    The nested dict of distances made by compute_distances_dict
+    (distances[item1][item2][feature]), which also holds the same distances
+    as one items x items array per feature, so that the reordering methods
+    can look up many distances at once.
+    """
+
+    def _build(self, features):
+        self._index = {item: i for i, item in enumerate(self)}
+        self._matrices = {}
+        self._stacks = {}
+        items = list(self)
+        for feature in features:
+            self._matrices[feature] = np.array(
+                [[float(self[item1][item2][feature]) for item2 in items]
+                 for item1 in items], dtype=float).reshape(len(items), len(items))
+
+    def matrix(self, feature):
+        """items x items distances along one feature"""
+        return self._matrices[feature]
+
+    def stack(self, features):
+        """features x items x items distances"""
+        key = tuple(features)
+        if key not in self._stacks:
+            self._stacks[key] = np.array([self._matrices[f] for f in key])
+        return self._stacks[key]
+
+def _positions(dist_dict, pres):
+    """
+    Position of each presented item in the arrays of a _DistanceDict; None if
+    dist_dict is a plain dict (or does not hold all of the items)
+    """
+    if not isinstance(dist_dict, _DistanceDict):
+        return None
+    try:
+        return np.array([dist_dict._index[item] for item in pres], dtype=int)
+    except (KeyError, TypeError):
+        return None
 
 def compute_distances_dict(egg):
     """ Creates a nested dict of distances """
@@ -647,7 +777,7 @@ def compute_distances_dict(egg):
     features_list = list(features)
 
     # initialize dist dict
-    distances = {}
+    distances = _DistanceDict()
 
     # for each word in the list
     for idx1, item1 in enumerate(pres_list):
@@ -662,6 +792,12 @@ def compute_distances_dict(egg):
             # for each feature in dist_funcs
             for feature in dist_funcs:
                 distances[item1][item2][feature] = builtin_dist_funcs[dist_funcs[feature]](features_list[idx1][feature],features_list[idx2][feature])
+
+    # the same distances as arrays (see _DistanceDict)
+    try:
+        distances._build(list(dist_funcs))
+    except (TypeError, ValueError):
+        return dict(distances)
 
     return distances
 
@@ -712,6 +848,13 @@ def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict,
             weights[feature] = .5
         return [weights[key] for key in weights]
 
+    # distances from compute_distances_dict are also held as arrays: score
+    # every transition and feature at once
+    if isinstance(dist_dict, _DistanceDict) and len(weights) == len(valid_features):
+        fast = _feature_weights_arrays(pres_list, rec_list, dist_dict, valid_features)
+        if fast is not None:
+            return fast
+
     # initialize past word list
     past_words = []
 
@@ -752,3 +895,50 @@ def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict,
             weights[feature] = np.nanmean(weights[feature])
 
     return [weights[key] for key in weights]
+
+def _feature_weights_arrays(pres_list, rec_list, dist_dict, features):
+    """
+    The clustering scores of compute_feature_weights_dict, computed from the
+    arrays of a _DistanceDict. Returns None if they cannot be used (an item
+    or a feature without distances); the scores are otherwise the same, to
+    the last bit, as those of the loop in compute_feature_weights_dict.
+    """
+    try:
+        dists = dist_dict.stack(features)            # features x items x items
+        presented = set(pres_list)
+        index = dist_dict._index
+        recalls = [index[item] if item in presented else -1 for item in rec_list]
+    except (KeyError, TypeError):
+        return None
+
+    # the transitions that are scored: both items presented and not yet
+    # recalled; `past` holds the first items of the transitions scored so far
+    past = np.zeros(dists.shape[1], dtype=bool)
+    current, following, pasts = [], [], []
+    for c, n in zip(recalls[:-1], recalls[1:]):
+        if c >= 0 and n >= 0 and not past[c] and not past[n]:
+            current.append(c)
+            following.append(n)
+            pasts.append(past.copy())
+            past[c] = True
+
+    if len(current) == 0:
+        return [np.float64(np.nan) for feature in features]
+
+    left = ~np.array(pasts)                           # transitions x items
+    d = dists[:, current, :]                          # features x transitions x items
+    target = dists[:, current, following][:, :, None]
+    n_greater = ((d > target) & left).sum(axis=2)
+    n_equal = ((d == target) & left).sum(axis=2)
+    # sorted in descending order, missing distances come first
+    n_missing = (np.isnan(d) & left).sum(axis=2)
+    ranks = (n_missing + n_greater + (n_equal + 1) / 2.0) / left.sum(axis=1)
+    ranks[n_equal == 0] = np.nan                      # the distance is missing
+
+    # np.nanmean of each feature's ranks: missing ranks count as 0 in the sum,
+    # which is taken along each (contiguous) row, as for a single feature
+    missing = np.isnan(ranks)
+    totals = np.add.reduce(np.ascontiguousarray(np.where(missing, 0.0, ranks)), axis=1)
+    counts = (~missing).sum(axis=1)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return list(totals / counts)

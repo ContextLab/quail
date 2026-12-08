@@ -2,6 +2,7 @@ import numpy as np
 from joblib import Parallel, delayed
 from scipy.spatial.distance import cdist
 from ..distance import dist_funcs as distdict
+from .. import distance as _distance
 from ..helpers import nanmean
 
 
@@ -160,7 +161,7 @@ def _list_weights(pres_cells, rec_cells, features, dist_funcs, distdict_module,
             continue
         metric = distdict_module[dist_funcs[feature]]
         p = _feature_matrix(cells, feature)
-        distmat = cdist(p, p, metric)
+        distmat = _pairwise_distances(p, p, metric)
 
         if match == 'exact':
             r_idxs = _match_exact([cell['item'] for cell in cells],
@@ -176,8 +177,14 @@ def _list_weights(pres_cells, rec_cells, features, dist_funcs, distdict_module,
 
         # proportion of shuffled recall orders that score lower than the
         # observed order; equal scores count one half
-        perms = np.array([_clustering_score(distmat, rng.permutation(r_idxs))
-                          for _ in range(n_perms)])
+        # (the shuffles are drawn one at a time, in order, so that a seed
+        # gives the same shuffles as scoring them one by one would)
+        r_arr = np.asarray(r_idxs, dtype=int)
+        if n_perms > 0:
+            orders = np.array([rng.permutation(r_arr) for _ in range(n_perms)])
+            perms = _clustering_scores(distmat, orders)
+        else:
+            perms = np.zeros(0)
         perms = perms[~np.isnan(perms)]
         if len(perms) > 0:
             weights[fdx] = (np.sum(perms < real) + 0.5 * np.sum(perms == real)) / len(perms)
@@ -191,6 +198,93 @@ def _feature_matrix(cells, feature):
     if f.ndim == 1:
         f = f.reshape(-1, 1)
     return f
+
+
+def _pairwise_distances(a, b, metric):
+    """
+    Distances between the rows of a and the rows of b (a rows x b rows), equal
+    to scipy.spatial.distance.cdist(a, b, metric).
+
+    For quail's own distance functions (quail.distance.match, euclidean and
+    correlation) the matrix is computed without one Python call per pair of
+    items. The arithmetic is the same as that of the functions themselves, so
+    the result is the same to the last bit (clustering scores are ranks of
+    distances, so they depend on which distances are exactly equal). Any
+    other metric, and any input these shortcuts do not cover, goes through
+    cdist.
+    """
+    try:
+        if metric is _distance.match:
+            fast = _match_distances(a, b)
+        elif metric is _distance.euclidean:
+            fast = _euclidean_distances(a, b)
+        elif metric is _distance.correlation:
+            fast = _correlation_distances(a, b)
+        else:
+            fast = None
+    except Exception:
+        fast = None
+    if fast is None:
+        return cdist(a, b, metric)
+    return fast
+
+
+def _same_width(a, b):
+    return a.ndim == 2 and b.ndim == 2 and a.shape[1] == b.shape[1] and a.shape[1] > 0
+
+
+def _match_distances(a, b):
+    """quail.distance.match for every pair of rows: 0 if equal, 1 otherwise"""
+    if not _same_width(a, b) or a.dtype.kind not in 'biufUS' or b.dtype.kind not in 'biufUS':
+        return None
+    if (a.dtype.kind in 'US') != (b.dtype.kind in 'US'):
+        return None
+    return (a[:, None, :] != b[None, :, :]).any(axis=2).astype(float)
+
+
+def _euclidean_distances(a, b):
+    """
+    quail.distance.euclidean for every pair of rows.
+
+    cdist converts its input to double for a function called 'euclidean',
+    and the function returns sqrt(d.dot(d)) for the difference d of two
+    rows. With one column that is sqrt(d * d), computed here for all pairs at
+    once. With several columns the same dot product is taken pair by pair (a
+    vectorised sum could add the squares in another order and differ in the
+    last bit); when a and b are the same matrix only half of the pairs are
+    computed, because d.dot(d) is the same for d and -d.
+    """
+    if not _same_width(a, b) or a.dtype.kind not in 'biuf' or b.dtype.kind not in 'biuf':
+        return None
+    same = a is b
+    a = np.ascontiguousarray(a, dtype=np.double)
+    b = a if same else np.ascontiguousarray(b, dtype=np.double)
+    if a.shape[1] == 1:
+        d = a - b.T
+        return np.sqrt(d * d)
+    sq = np.empty((a.shape[0], b.shape[0]))
+    if same:
+        for i in range(a.shape[0]):
+            d = a[i] - a[i:]
+            sq[i, i:] = [row.dot(row) for row in d]
+            sq[i:, i] = sq[i, i:]
+    else:
+        for i in range(a.shape[0]):
+            d = a[i] - b
+            sq[i] = [row.dot(row) for row in d]
+    return np.sqrt(sq)
+
+
+def _correlation_distances(a, b):
+    """
+    quail.distance.correlation for every pair of rows. The function calls
+    cdist(..., 'correlation') on one pair of rows; scipy computes each pair
+    independently of the others, so one call for all pairs gives the same
+    values.
+    """
+    if not _same_width(a, b) or a.dtype.kind not in 'biuf' or b.dtype.kind not in 'biuf':
+        return None
+    return cdist(a, b, 'correlation')
 
 
 INTRUSION = -1
@@ -215,7 +309,7 @@ def _match_best(p, rec_cells, feature, metric):
     if len(rec_cells) == 0:
         return []
     r = _feature_matrix(rec_cells, feature)
-    matchmat = cdist(r, p, metric)  # recalls x presented items
+    matchmat = _pairwise_distances(r, p, metric)  # recalls x presented items
     usable = ~np.isnan(matchmat).all(axis=1)
     return [int(np.nanargmin(row)) for row in matchmat[usable]]
 
@@ -259,3 +353,55 @@ def _clustering_score(distmat, r_idxs):
     if len(ranks) == 0:
         return np.nan
     return float(np.mean(ranks))
+
+
+def _clustering_scores(distmat, orders):
+    """
+    _clustering_score of each row of orders (recall sequences x recalls), as
+    an array. Gives exactly the values of calling _clustering_score on one
+    row at a time, but works on all the sequences at once: this is what makes
+    the permutation correction fast.
+    """
+    orders = np.asarray(orders)
+    n_seqs, n_recalls = orders.shape
+    if n_recalls < 2 or n_seqs == 0:
+        return np.full(n_seqs, np.nan)
+
+    rows = np.arange(n_seqs)
+    seen = np.zeros((n_seqs, distmat.shape[0]), dtype=bool)
+    ranks = np.zeros((n_seqs, n_recalls - 1))
+    scored = np.zeros((n_seqs, n_recalls - 1), dtype=bool)
+    presented = orders >= 0
+    safe = np.where(presented, orders, 0)   # intrusions point at item 0, unused
+
+    for i in range(n_recalls - 1):
+        c_idx, n_idx = safe[:, i], safe[:, i + 1]
+        c_ok = presented[:, i]
+        c_is_new = c_ok & ~seen[rows, c_idx]
+        seen[rows[c_ok], c_idx[c_ok]] = True
+        ok = c_is_new & presented[:, i + 1] & ~seen[rows, n_idx]
+        if not ok.any():
+            continue
+        dists = distmat[c_idx]
+        target = dists[rows, n_idx][:, None]
+        left = ~seen
+        n_greater = ((dists > target) & left).sum(axis=1)
+        n_equal = ((dists == target) & left).sum(axis=1)
+        n_left = np.maximum(left.sum(axis=1), 1)   # 0 only where not scored
+        ranks[:, i] = (n_greater + (n_equal + 1) / 2.0) / n_left
+        scored[:, i] = ok
+
+    # mean of each sequence's scored transitions. Sequences are grouped by
+    # their number of scored transitions and each group is summed along its
+    # rows, which adds the numbers in the same order as np.mean does for a
+    # single sequence (the corrected score counts exact ties, so the sums
+    # must agree to the last bit)
+    scores = np.full(n_seqs, np.nan)
+    counts = scored.sum(axis=1)
+    for count in np.unique(counts):
+        if count == 0:
+            continue
+        group = counts == count
+        block = np.ascontiguousarray(ranks[group][scored[group]].reshape(-1, count))
+        scores[group] = np.add.reduce(block, axis=1) / count
+    return scores
