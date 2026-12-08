@@ -31,7 +31,7 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install torch --index-url https://download.pytorch.org/whl/cpu
-        pip install ".[test,speech-decoding,efficient-learning]"
+        pip install ".[test,speech-decoding,efficient-learning,legacy]"
 
     - name: Run tests with coverage
       run: |

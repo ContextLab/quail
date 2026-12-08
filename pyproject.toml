@@ -32,6 +32,8 @@ dynamic = ["dependencies"]
 [project.optional-dependencies]
 speech-decoding = ["openai-whisper"]
 efficient-learning = ["sqlalchemy>=1.4"]
+# reading eggs saved by quail 0.2.x (HDF5 files, blosc-compressed by default)
+legacy = ["h5py>=3.11", "hdf5plugin>=4.0"]
 test = ["pytest", "pytest-cov"]
 
 [project.urls]
