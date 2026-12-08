@@ -644,3 +644,56 @@ def test_datasets_stored_outside_the_file_are_refused(tmp_path):
         f.create_virtual_dataset('pres', layout)
     with pytest.raises(ValueError, match='outside this file'):
         read_legacy_file(virtual)
+
+
+@pytest.mark.parametrize('loader', ['load', 'load_egg'])
+@pytest.mark.parametrize('name', ['words', 'features', 'arrays'])
+def test_public_loaders_read_legacy_eggs(loader, name):
+    """quail.load and quail.load_egg recognise a 0.2.x egg by its contents and
+    give the same egg as the legacy reader, ready to analyse."""
+    pytest.importorskip('h5py')
+    if name == 'arrays':
+        pytest.importorskip('hdf5plugin')  # blosc-compressed
+    import quail
+    from quail.legacy import load_legacy_egg
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        'data', 'legacy', name + '.egg')
+    direct = load_legacy_egg(path)
+    egg = getattr(quail, loader)(path)
+    assert isinstance(egg, quail.Egg)
+    assert egg.get_pres_items().equals(direct.get_pres_items())
+    assert egg.get_rec_items().equals(direct.get_rec_items())
+    # the extension can be left out, as for new eggs
+    again = getattr(quail, loader)(path[:-len('.egg')])
+    assert again.get_pres_items().equals(direct.get_pres_items())
+    # and the loaded egg can be analysed and saved in the new format
+    assert np.allclose(egg.analyze('accuracy').data.values,
+                       direct.analyze('accuracy').data.values, equal_nan=True)
+
+
+def test_legacy_egg_resaved_in_the_new_format(tmp_path):
+    pytest.importorskip('h5py')
+    import quail
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        'data', 'legacy', 'features.egg')
+    old = quail.load_egg(path)
+    old.save(str(tmp_path / 'converted'))
+    new = quail.load_egg(str(tmp_path / 'converted.egg'))
+    assert not quail.legacy.is_legacy_egg(str(tmp_path / 'converted.egg'))
+    assert new.get_pres_items().equals(old.get_pres_items())
+    assert new.get_rec_items().equals(old.get_rec_items())
+    assert new.meta == old.meta
+
+
+def test_public_loader_reads_legacy_fried_egg():
+    pytest.importorskip('h5py')
+    import quail
+    from quail.legacy import load_legacy_fegg
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        'data', 'legacy', 'spc.fegg')
+    from quail.load import load_fegg
+    fegg = load_fegg(path)
+    direct = load_legacy_fegg(path)
+    assert isinstance(fegg, quail.FriedEgg)
+    assert fegg.analysis == direct.analysis == 'spc'
+    assert np.allclose(fegg.data.values, direct.data.values, equal_nan=True)

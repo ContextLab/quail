@@ -80,9 +80,11 @@ def _read_saved(filepath, extension, kind):
     with open(filepath, 'rb') as f:
         signature = f.read(len(_HDF5_SIGNATURE))
     if signature == _HDF5_SIGNATURE:
-        raise ValueError(repr(filepath) + " is not a quail " + kind + " that "
-                         "this version of quail can read: it is an HDF5 file "
-                         "(the format written by quail 0.2.x).")
+        # an HDF5 file: the format written by quail 0.2.x (needs the optional
+        # packages installed by `pip install "quail[legacy]"`)
+        from .legacy import load_legacy_egg, load_legacy_fegg
+        reader = load_legacy_egg if extension == '.egg' else load_legacy_fegg
+        return filepath, reader(filepath)
     # egg files are joblib (pickle) files, the format Egg.save writes: like
     # any pickle, they should only be loaded from a trusted source
     try:
