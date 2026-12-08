@@ -9,6 +9,7 @@ from .helpers import format2tidy
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from matplotlib.ticker import MaxNLocator
 
 mpl.rcParams['pdf.fonttype'] = 42
 
@@ -24,7 +25,17 @@ LINE_PLOT_TYPES = ['list', 'subject', 'grid']
 
 # analyses drawn as lines over positions/lags (the others are drawn with
 # plot_style, and also accept plot_type='split')
-LINE_ANALYSES = ['spc', 'pfr', 'pnr', 'lagcrp']
+LINE_ANALYSES = ['spc', 'pfr', 'pnr', 'lagcrp', 'irt', 'lagcrl']
+
+# line analyses that have always ignored plot_style='bar'/'violin'/'swarm';
+# the newer ones (irt, lagcrl) raise a ValueError for any plot_style
+STYLE_IGNORING_ANALYSES = ['spc', 'pfr', 'pnr', 'lagcrp']
+
+# the value column of the tidy data of the lag-based analyses, and its label
+LAG_COLUMNS = {'lagcrp': ('Conditional Response Probability',
+                          'Conditional response probability'),
+               'lagcrl': ('Inter-response time (s)',
+                          'Inter-response time (s)')}
 
 # number of columns of a plot_type='grid' figure unless ncols is given
 DEFAULT_GRID_COLUMNS = 5
@@ -89,9 +100,19 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         Name of the subject grouping variable
 
     listgroup : list of strings or ints
-        Currently has no effect on the plot: the list groups that are
-        plotted are the ones given as ``listgroup`` to ``analyze`` (they are
-        stored in the FriedEgg). Kept so that existing calls keep working.
+        How to group the lists of the results before plotting: one label per
+        list (per row of a subject in the FriedEgg), shared by all subjects,
+        or a list of such lists, one per subject. The rows of each subject
+        that have the same label are averaged (ignoring NaNs) and plotted as
+        one list group, which for the analyses of quail gives the same
+        numbers as passing ``listgroup`` to ``analyze`` (without
+        permutations). It therefore needs results with one row per list,
+        i.e. analysed without a ``listgroup``; a ValueError is raised if the
+        number of labels does not match the number of rows of a subject
+        (unless the results are already grouped by exactly these labels, in
+        which case nothing is done). By default the list groups that are
+        plotted are the rows of the FriedEgg, i.e. the ones given as
+        ``listgroup`` to ``analyze``. The FriedEgg is not changed.
 
     listname : string
         Name of the list grouping variable
@@ -104,8 +125,8 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
 
     plot_type : string
         Specifies the type of plot. If list (default), the list groupings
-        (the ``listgroup`` given to ``analyze``) will determine the plot
-        grouping. If subject, the subject groupings (subjgroup) will
+        (the ``listgroup`` given to ``analyze``, or given here) will
+        determine the plot grouping. If subject, the subject groupings (subjgroup) will
         determine the plot grouping. If split (accuracy, temporal and
         fingerprint plots only), both the list groups and subjgroup will
         determine the plot groupings. If grid, a figure with one small panel
@@ -132,7 +153,10 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         accuracy and temporal results, one curve per list group ('list'),
         per subject group ('subject'), or per list group with one line style
         per subject group ('split'). 'kde' raises a ValueError for spc, pfr,
-        pnr and lagcrp results. Any other value raises a ValueError.
+        pnr, lagcrp, irt and lagcrl results, which are always drawn as
+        lines (for irt and lagcrl, so does any other plot_style; for the
+        others, bar, violin and swarm are ignored). Any other value raises
+        a ValueError.
 
     title : string
         The title of the plot
@@ -144,12 +168,16 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         default).
 
     ylim : list of numbers
-        A ymin/max can be specified by a list of the form [ymin, ymax]
+        A ymin/max can be specified by a list of the form [ymin, ymax]. By
+        default the y axis of an inter-response time ('irt') plot starts at
+        0 and ends where the data do.
 
     xlim : list of numbers
         A xmin/max can be specified by a list of the form [xmin, xmax]. By
-        default, lag-CRP plots span the lags that have data, and 'kde' plots
-        span the range of the data.
+        default, lag-CRP and lag-CRL plots span the lags that have data,
+        'irt' plots span the output transitions that have data, and 'kde'
+        plots span the range of the data. Positions, lags and output
+        transitions get whole-number ticks.
 
     save_path : str
         Path to save out figure.  Include the file extension, e.g.
@@ -182,7 +210,7 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         that draws the plot, which passes the ones it does not use itself on
         to matplotlib:
 
-        - spc, pfr, pnr and lagcrp results: ``seaborn.lineplot``
+        - spc, pfr, pnr, lagcrp, irt and lagcrl results: ``seaborn.lineplot``
         - plot_style='bar' (default for accuracy and temporal results):
           ``seaborn.barplot``
         - plot_style='violin' (default for fingerprint results):
@@ -246,8 +274,8 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
                             figsize=figsize)
 
     if plot_type == 'grid':
-        return _plot_grid(results, subjname=subjname, listname=listname,
-                          subjconds=subjconds, listconds=listconds,
+        return _plot_grid(results, subjname=subjname, listgroup=listgroup,
+                          listname=listname, subjconds=subjconds, listconds=listconds,
                           plot_style=plot_style, title=title, legend=legend,
                           xlim=xlim, ylim=ylim, save_path=save_path, ax=ax,
                           ncols=ncols, figsize=figsize, **kwargs)
@@ -298,6 +326,60 @@ def _check_type_and_style(analysis, plot_type, plot_style):
                          " plots: a kernel density plot needs one score per "
                          "subject and list (accuracy, temporal or "
                          "fingerprint results)")
+    if (plot_style is not None and line_plot and
+            analysis not in STYLE_IGNORING_ANALYSES):
+        raise ValueError("plot_style " + repr(plot_style) + " is not valid "
+                         "for " + str(analysis) + " plots, which are always "
+                         "drawn as lines: plot_style applies to accuracy, "
+                         "temporal and fingerprint results (leave it out, or "
+                         "for a list of results give one plot_style per "
+                         "panel, with None for this one)")
+
+
+def _regroup_lists(data, listgroup):
+    """
+    The rows of every subject averaged within the list groups of `listgroup`
+    (one label per row of a subject, or one such list per subject).
+    """
+    subjects = np.asarray(data.index.get_level_values(0), dtype=object)
+    order = list(pd.unique(subjects))
+    groups = list(listgroup)
+    nested = len(groups) > 0 and all(
+        isinstance(g, (list, tuple, np.ndarray)) for g in groups)
+    if nested and len(groups) != len(order):
+        raise ValueError("listgroup has labels for " + str(len(groups)) +
+                         " subject(s), and the results have " +
+                         str(len(order)) + " subject(s)")
+    if not nested:
+        current = list(data.index.get_level_values(1))
+        if (any(np.sum(subjects == s) != len(groups) for s in order) and
+                len(current) > 0 and
+                set(map(str, groups)) == set(map(str, current))):
+            # already grouped by these labels (by analyze)
+            return data
+        groups = [groups] * len(order)
+
+    labels = np.empty(len(subjects), dtype=object)
+    for subject, group in zip(order, groups):
+        rows = np.flatnonzero(subjects == subject)
+        if len(rows) != len(group):
+            raise ValueError(
+                "listgroup has " + str(len(group)) + " label(s) and subject " +
+                repr(subject) + " has " + str(len(rows)) + " row(s) in these "
+                "results: to group lists when plotting, give one label per "
+                "list and use results that were analysed without a "
+                "listgroup (or pass listgroup to analyze() instead)")
+        labels[rows] = list(group)
+
+    grouped = data.groupby([subjects, labels], sort=False).mean()
+    grouped.index = grouped.index.set_names(list(data.index.names))
+    return grouped
+
+
+def _integer_ticks(ax):
+    """Positions, lags and output transitions are whole numbers."""
+    ax.xaxis.set_major_locator(MaxNLocator(nbins='auto', steps=[1, 2, 5, 10],
+                                           integer=True))
 
 
 def _translate_ci(kwargs, func_name):
@@ -405,6 +487,7 @@ def _draw_fingerprint_temporal(data, plot_func, plot_type, listname, subjname,
 def _draw_spc(data, plot_type, listname, subjname, **kwargs):
     hue = subjname if plot_type == 'subject' else listname
     ax = sns.lineplot(data = data, x="Position", y="Proportion Recalled", hue=hue, **kwargs)
+    _integer_ticks(ax)
     ax.set_xlim(0, data['Position'].max())
 
     ax.set_ylabel("Proportion recalled", fontsize=DEFAULT_LABEL_FONTSIZE)
@@ -412,10 +495,36 @@ def _draw_spc(data, plot_type, listname, subjname, **kwargs):
     return ax
 
 
+def _draw_irt(data, plot_type, listname, subjname, **kwargs):
+    """Inter-response time against output transition (1 = first to second)."""
+    hue = subjname if plot_type == 'subject' else listname
+    x, y = "Output transition", "Inter-response time (s)"
+    ax = sns.lineplot(data=data, x=x, y=y, hue=hue, **kwargs)
+    _integer_ticks(ax)
+
+    # by default, show every transition that has data
+    known = data.loc[data[y].notna(), x]
+    if len(known) > 0 and known.max() > 1:
+        ax.set_xlim(1, known.max())
+
+    # times start at 0; the top is where the data (of this panel and of the
+    # panels that share its y axis) end
+    ax.set_autoscaley_on(True)
+    ax.autoscale_view(scalex=False)
+    top = ax.get_ylim()[1]
+    if top > 0:
+        ax.set_ylim(0, top)
+
+    ax.set_ylabel(y, fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_xlabel(x, fontsize=DEFAULT_LABEL_FONTSIZE)
+    return ax
+
+
 def _draw_pnr(data, plot_type, listname, subjname, position, list_length,
               **kwargs):
     hue = subjname if plot_type == 'subject' else listname
     ax = sns.lineplot(data = data, x="Position", y='Probability of Recall: Position ' + str(position), hue=hue, **kwargs)
+    _integer_ticks(ax)
     ax.set_xlim(0,list_length-1)
 
     ax.set_ylabel('Probability of recall: position ' + str(position), fontsize=DEFAULT_LABEL_FONTSIZE)
@@ -423,9 +532,11 @@ def _draw_pnr(data, plot_type, listname, subjname, position, list_length,
     return ax
 
 
-def _draw_lagcrp(data, plot_type, listname, subjname, legend, **kwargs):
+def _draw_lagcrp(data, plot_type, listname, subjname, legend,
+                 analysis='lagcrp', **kwargs):
+    """Lag-CRP, and lag-CRL (inter-response time by lag), which looks alike."""
     hue = subjname if plot_type == 'subject' else listname
-    y = "Conditional Response Probability"
+    y, ylabel = LAG_COLUMNS[analysis]
 
     # negative and positive lags are drawn as separate lines (there is no
     # lag of 0); only the first set of lines goes in the legend
@@ -440,11 +551,12 @@ def _draw_lagcrp(data, plot_type, listname, subjname, legend, **kwargs):
     lags = data.loc[data[y].notna(), 'Position']
     if len(lags) == 0:
         lags = data['Position']
+    _integer_ticks(ax)
     if len(lags) > 0:
         max_lag = max(abs(lags.min()), abs(lags.max()))
         if max_lag > 0:
             ax.set_xlim(-max_lag, max_lag)
-    ax.set_ylabel("Conditional response probability", fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_ylabel(ylabel, fontsize=DEFAULT_LABEL_FONTSIZE)
     ax.set_xlabel("Lag", fontsize=DEFAULT_LABEL_FONTSIZE)
 
     return ax
@@ -532,9 +644,17 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
     # the data to plot: a subset is taken below without changing `results`
     data = results.data
 
-    # if no grouping, set default to iterate over each list independently
+    if data.shape[1] == 0:
+        raise ValueError("There is nothing to plot: these " +
+                         str(results.analysis) + " results have no columns")
+
+    # list groups given here: average each subject's rows within them (by
+    # default the rows of the results are plotted as they are)
+    if listgroup is not None:
+        data = _regroup_lists(data, listgroup)
+
+    # if no subject grouping, each subject is its own group
     subjgroup = subjgroup if subjgroup is not None else data.index.levels[0].values
-    listgroup = listgroup if listgroup is not None else data.index.levels[1].values
 
     if subjconds:
         # make sure its a list
@@ -601,8 +721,10 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
                 ax = _draw_spc(tidy_data, plot_type, listname, subjname, **kwargs)
             elif results.analysis=='pfr' or results.analysis=='pnr':
                 ax = _draw_pnr(tidy_data, plot_type, listname, subjname, position=results.position, list_length=results.list_length,  **kwargs)
-            elif results.analysis=='lagcrp':
-                ax = _draw_lagcrp(tidy_data, plot_type, listname, subjname, legend, **kwargs)
+            elif results.analysis=='irt':
+                ax = _draw_irt(tidy_data, plot_type, listname, subjname, **kwargs)
+            elif results.analysis in LAG_COLUMNS:
+                ax = _draw_lagcrp(tidy_data, plot_type, listname, subjname, legend, analysis=results.analysis, **kwargs)
             else:
                 raise ValueError("Did not recognize analysis.")
 
@@ -780,8 +902,8 @@ def _plot_panels(results, options, save_path=None, figsize=None):
 
 # one panel per subject ------------------------------------------------------
 
-def _plot_grid(results, subjname='Subject Group', listname='List',
-               subjconds=None, listconds=None, plot_style=None, title=None,
+def _plot_grid(results, subjname='Subject Group', listgroup=None,
+               listname='List', subjconds=None, listconds=None, plot_style=None, title=None,
                legend=None, xlim=None, ylim=None, save_path=None, ax=None,
                ncols=None, figsize=None, **kwargs):
     """plot_type='grid': a small 'list' plot of every subject's data."""
@@ -827,7 +949,8 @@ def _plot_grid(results, subjname='Subject Group', listname='List',
         for i, (subject, panel) in enumerate(zip(subjects, panels)):
             # the first panel draws the legend, which is then moved to the
             # figure (the others would only repeat it)
-            _plot_one(results, subjname=subjname, listname=listname,
+            _plot_one(results, subjname=subjname, listgroup=listgroup,
+                      listname=listname,
                       subjconds=[subject], listconds=listconds,
                       plot_type=panel_type, plot_style=plot_style,
                       title=str(subject), legend=legend if i == 0 else False,
@@ -843,6 +966,18 @@ def _plot_grid(results, subjname='Subject Group', listname='List',
         if xdata:
             panels[0].set_xlim(min(np.min(x) for x in xdata),
                                max(np.max(x) for x in xdata))
+
+    if xlim is None and results.analysis in ['irt', 'lagcrp', 'lagcrl']:
+        # each panel set the shared x axis to the transitions/lags that it
+        # has data for: show the ones that any panel has data for
+        xdata = [line.get_xdata() for panel in panels for line in panel.lines]
+        xdata = [np.asarray(x, dtype=float) for x in xdata if len(x) > 0]
+        if xdata:
+            furthest = max(np.nanmax(np.abs(x)) for x in xdata)
+            if results.analysis == 'irt' and furthest > 1:
+                panels[0].set_xlim(1, furthest)
+            elif results.analysis != 'irt' and furthest > 0:
+                panels[0].set_xlim(-furthest, furthest)
 
     # one label per axis and one legend for the whole figure
     xlabel, ylabel = panels[0].get_xlabel(), panels[0].get_ylabel()
