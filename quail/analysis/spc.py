@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 from .recmat import recall_matrix
+from ..helpers import nanmean
 
 
 def spc_helper(egg, match='exact', distance='euclidean',
@@ -70,4 +71,4 @@ def spc_helper(egg, match='exact', distance='euclidean',
         result = np.nanmean(recmat, 2)
     else:
         raise ValueError('Match must be set to exact, best or smooth.')
-    return np.nanmean(result, 0)
+    return nanmean(result, 0)

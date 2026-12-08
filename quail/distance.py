@@ -8,13 +8,9 @@ def match(a, b):
 
 def correlation(a, b):
     "Returns correlation distance between a and b"
-    if isinstance(a, list):
-        a = np.array(a)
-    if isinstance(b, list):
-        b = np.array(b)
-    a = a.reshape(1, -1)
-    b = b.reshape(1, -1)
-    return cdist(a, b, 'correlation')
+    a = np.asarray(a).reshape(1, -1)
+    b = np.asarray(b).reshape(1, -1)
+    return float(cdist(a, b, 'correlation')[0, 0])
 
 def euclidean(a, b):
     "Returns euclidean distance between a and b"

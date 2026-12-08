@@ -1,10 +1,15 @@
 import numpy as np
-from .recmat import recall_matrix
+from .recmat import recall_matrix, list_lengths
+from ..helpers import nanmean
 
 def accuracy_helper(egg, match='exact', distance='euclidean',
                     features=None):
     """
     Computes proportion of words recalled
+
+    For 'exact' and 'best' matching this is the number of distinct presented
+    items that were recalled, divided by the number of items presented on
+    that list (lists may differ in length).
 
     Parameters
     ----------
@@ -31,8 +36,10 @@ def accuracy_helper(egg, match='exact', distance='euclidean',
 
     """
 
-    def acc(lst):
-        return len([i for i in np.unique(lst) if i>=0])/(egg.list_length)
+    def acc(lst, n_items):
+        if n_items == 0:
+            return np.nan
+        return len([i for i in np.unique(lst) if 1 <= i <= n_items]) / n_items
 
     opts = dict(match=match, distance=distance, features=features)
     if match == 'exact':
@@ -40,10 +47,10 @@ def accuracy_helper(egg, match='exact', distance='euclidean',
     recmat = recall_matrix(egg, **opts)
 
     if match in ['exact', 'best']:
-        result = [acc(lst) for lst in recmat]
+        result = [acc(lst, n) for lst, n in zip(recmat, list_lengths(egg))]
     elif match == 'smooth':
         result = np.mean(recmat, axis=1)
     else:
         raise ValueError('Match must be set to exact, best or smooth.')
 
-    return np.nanmean(result, axis=0)
+    return nanmean(result, axis=0)

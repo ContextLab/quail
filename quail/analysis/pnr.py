@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 from .recmat import recall_matrix
+from ..helpers import nanmean
 
 
 def pnr_helper(egg, position, match='exact',
@@ -72,4 +73,4 @@ def pnr_helper(egg, position, match='exact',
         result = np.atleast_2d(recmat[:, :, 0])
     else:
         raise ValueError('Match must be set to exact, best or smooth.')
-    return np.nanmean(result, axis=0)
+    return nanmean(result, axis=0)

@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 from scipy.spatial.distance import cdist
-from ..helpers import check_nan, _format
+from ..helpers import nanmean
 
 def recall_matrix(egg, match='exact', distance='euclidean', features=None):
     """
@@ -27,10 +27,21 @@ def recall_matrix(egg, match='exact', distance='euclidean', features=None):
 
     Returns
     ----------
-    recall_matrix : list of lists of ints
-      each integer represents the presentation position of the recalled word in a given list in order of recall
-      0s represent recalled words not presented
-      negative ints represent words recalled from previous lists
+    recall_matrix : numpy array of floats
+      For 'exact': lists x recall positions.  Each value is the presentation
+      position (1-indexed) of the recalled item, in order of recall.  NaN
+      marks a recalled item that was not presented on that list (an
+      intrusion, kept in its place in the recall sequence) and the unused
+      positions after the last recall.  If an item was presented more than
+      once, the position of its first presentation is used.
+
+      For 'best': lists x recall positions x 1.  Each value is the
+      presentation position (1-indexed) of the presented item most similar to
+      the recalled item; NaN marks unused recall positions.
+
+      For 'smooth': lists x presentation positions x 1.  Each value is the
+      similarity (1 - distance) between a presented item and the recalled
+      items, averaged over recalls.
 
     """
 
@@ -38,7 +49,7 @@ def recall_matrix(egg, match='exact', distance='euclidean', features=None):
         if not features:
             features = [k for k,v in egg.pres.loc[0][0].values[0].items() if k!='item']
             if not features:
-                raise('No features found.  Cannot match with best or smooth strategy')
+                raise ValueError('No features found.  Cannot match with best or smooth strategy')
 
     if not isinstance(features, list):
         features = [features]
@@ -48,6 +59,24 @@ def recall_matrix(egg, match='exact', distance='euclidean', features=None):
         return _recmat_exact(egg.pres, egg.rec, features)
     else:
         return _recmat_smooth(egg.pres, egg.rec, features, distance, match)
+
+def list_lengths(egg):
+    """
+    Number of items actually presented on each list (each row of egg.pres).
+
+    Lists shorter than the longest list are padded with NaN items; the
+    padding is not counted.
+    """
+    def length(row):
+        n = 0
+        for item in row:
+            if isinstance(item, dict) and 'item' in item and not (
+                    isinstance(item['item'], float) and pd.isna(item['item'])):
+                n += 1
+            else:
+                break
+        return n
+    return [length(row) for row in egg.pres.values]
 
 def _recmat_exact(presented, recalled, features):
     lists = presented.index.to_numpy()
@@ -102,6 +131,6 @@ def _similarity_smooth(presented, recalled, features, distance):
             tmp = 1 - cdist(r, p, distance)
             res[li, i, :tmp.shape[0], :] =  tmp
     if distance == 'correlation':
-        return np.nanmean(res, 1)
+        return nanmean(res, 1)
     else:
         return np.mean(res, 1)

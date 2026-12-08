@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 
+import warnings
 import pandas as pd
 import numpy as np
-import pickle
 
 def list2pd(all_data, subjindex=None, listindex=None):
     """
@@ -40,7 +40,12 @@ def list2pd(all_data, subjindex=None, listindex=None):
     listindex = list(listindex)
     subjindex = list(subjindex)
 
-    subs_list_of_dfs = [pd.DataFrame(sub_data, index=make_multi_index(listindex[sub_num], subjindex[sub_num])) for sub_num,sub_data in enumerate(all_data) if sub_data]
+    def pad(sub_data):
+        # pad ragged lists explicitly (pandas deprecated doing this implicitly)
+        width = max(len(lst) for lst in sub_data)
+        return [list(lst) + [None] * (width - len(lst)) for lst in sub_data]
+
+    subs_list_of_dfs = [pd.DataFrame(pad(sub_data), index=make_multi_index(listindex[sub_num], subjindex[sub_num])) for sub_num,sub_data in enumerate(all_data) if sub_data]
     
     if not subs_list_of_dfs:
          return pd.DataFrame()
@@ -109,17 +114,24 @@ def default_dist_funcs(dist_funcs, feature_example):
         Fills in default distance metrics for fingerprint analyses
         """
 
-        if dist_funcs is None:
-            dist_funcs = dict()
+        # copy so that the caller's dictionary is never modified
+        dist_funcs = dict() if dist_funcs is None else dict(dist_funcs)
+
+        def is_number(x):
+            # python and numpy scalars (np.float32, np.int64, np.bool_, ...)
+            return isinstance(x, (int, float, np.number, np.bool_))
 
         for key in feature_example:
             if key in dist_funcs:
                 continue  # Preserve custom dist_funcs
+            value = feature_example[key]
             if key == 'item':
                 pass
-            elif isinstance(feature_example[key], (str, bytes)):
+            elif isinstance(value, (str, bytes)):
                 dist_funcs[key] = 'match'
-            elif isinstance(feature_example[key], (int, np.integer, float)) or all([isinstance(i, (int, np.integer, float)) for i in feature_example[key]]):
+            elif is_number(value):
+                dist_funcs[key] = 'euclidean'
+            elif np.ndim(value) > 0 and all(is_number(i) for i in np.ravel(value)):
                 dist_funcs[key] = 'euclidean'
 
         return dist_funcs
@@ -163,6 +175,17 @@ def stack_eggs(eggs, meta='concatenate'):
         new_meta = list(egg.meta for egg in eggs)
 
     return Egg(pres=pres, rec=rec, meta=new_meta)
+
+def is_nested_group(group):
+    """
+    True if a grouping variable (listgroup) is given per subject, i.e. as a
+    list of lists (one inner list of labels per subject), and False if it is
+    flat (one label per list, shared by all subjects).  Strings are labels,
+    never containers.
+    """
+    if isinstance(group, (str, bytes)) or len(group) == 0:
+        return False
+    return all(isinstance(el, (list, tuple, np.ndarray)) for el in group)
 
 def crack_egg(egg, subjects=None, lists=None):
     '''
@@ -219,14 +242,18 @@ def crack_egg(egg, subjects=None, lists=None):
         # Get list indices for slicing listgroup
         all_lists = egg.pres.index.levels[1].values.tolist()
         list_indices = [all_lists.index(l) for l in lists]
-        # Slice listgroup for selected subjects and lists
-        sliced_listgroup = []
         all_subjects = egg.pres.index.levels[0].values.tolist()
-        for sub in subjects:
-            sub_idx = all_subjects.index(sub)
-            if sub_idx < len(egg.listgroup):
-                sub_listgroup = egg.listgroup[sub_idx]
-                sliced_listgroup.append([sub_listgroup[i] for i in list_indices if i < len(sub_listgroup)])
+        if is_nested_group(egg.listgroup):
+            # one list of labels per subject: slice subjects, then lists
+            sliced_listgroup = []
+            for sub in subjects:
+                sub_idx = all_subjects.index(sub)
+                if sub_idx < len(egg.listgroup):
+                    sub_listgroup = egg.listgroup[sub_idx]
+                    sliced_listgroup.append([sub_listgroup[i] for i in list_indices if i < len(sub_listgroup)])
+        else:
+            # flat form: one label per list, shared by all subjects
+            sliced_listgroup = [egg.listgroup[i] for i in list_indices if i < len(egg.listgroup)]
         if sliced_listgroup:
             opts['listgroup'] = sliced_listgroup
 
@@ -316,12 +343,15 @@ def merge_pres_feats(pres, features):
         sub.append(exp)
     return sub
 
-def check_nan(x):
-    y = pd.isnull(x)
-    if type(y) is bool:
-        return y
-    else:
-        return False
+def nanmean(x, axis=None):
+    """
+    np.nanmean without the "Mean of empty slice" RuntimeWarning: the mean of
+    values that are all NaN (e.g. positions past the end of a short list) is
+    NaN.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        return np.nanmean(x, axis=axis)
 
 def r2z(r):
     """
@@ -360,16 +390,6 @@ def z2r(z):
     """
     with np.errstate(invalid='ignore', divide='ignore'):
         return (np.exp(2 * z) - 1) / (np.exp(2 * z) + 1)
-
-def _format(p, r):
-    p = np.matrix([np.array(i) for i in p])
-    if p.shape[0]==1:
-        p=p.T
-    r = map(lambda x: [np.nan]*p.shape[1] if check_nan(x) else x, r)
-    r = np.matrix([np.array(i) for i in r])
-    if r.shape[0]==1:
-        r=r.T
-    return p, r
 
 def shuffle_egg(egg):
     """ Shuffle an Egg's recalls"""
