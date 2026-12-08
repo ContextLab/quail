@@ -613,3 +613,34 @@ def test_error_without_hdf5plugin(h5py):
     for name in PLAIN:
         assert isinstance(legacy.load_legacy_egg(os.path.join(DATA, name)), quail.Egg)
     assert 'hdf5plugin' not in sys.modules
+
+
+def test_datasets_stored_outside_the_file_are_refused(tmp_path):
+    """An HDF5 file can point at bytes in another file; the reader must not
+    follow that (it would copy another local file's contents into the egg)."""
+    h5py = pytest.importorskip('h5py')
+    from quail.legacy import read_legacy_file
+
+    secret = tmp_path / 'other.bin'
+    secret.write_bytes(np.arange(4, dtype='<i8').tobytes())
+
+    external = str(tmp_path / 'external.egg')
+    with h5py.File(external, 'w') as f:
+        f.create_dataset('pres', shape=(4,), dtype='<i8',
+                         external=[(str(secret), 0, 32)])
+    # h5py itself would happily read the other file's numbers
+    with h5py.File(external, 'r') as f:
+        assert list(f['pres'][()]) == [0, 1, 2, 3]
+    with pytest.raises(ValueError, match='outside this file'):
+        read_legacy_file(external)
+
+    source = str(tmp_path / 'source.h5')
+    with h5py.File(source, 'w') as f:
+        f.create_dataset('x', data=np.arange(4, dtype='<i8'))
+    virtual = str(tmp_path / 'virtual.egg')
+    layout = h5py.VirtualLayout(shape=(4,), dtype='<i8')
+    layout[:] = h5py.VirtualSource(source, 'x', shape=(4,))
+    with h5py.File(virtual, 'w') as f:
+        f.create_virtual_dataset('pres', layout)
+    with pytest.raises(ValueError, match='outside this file'):
+        read_legacy_file(virtual)

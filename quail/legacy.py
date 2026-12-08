@@ -540,6 +540,12 @@ class _Reader(object):
     def _dataset(self, dataset):
         h5py = self.h5py
         attrs = dataset.attrs
+        # A dataset can point at bytes stored outside this file (external
+        # storage) or at other files' datasets (a virtual dataset). deepdish
+        # never writes either, and reading one would pull the contents of
+        # another file on this machine into the egg, so refuse both.
+        if dataset.is_virtual or dataset.id.get_create_plist().get_external_count() > 0:
+            raise self._error(dataset.name, "stores its values outside this file")
         self._check_filters(dataset)
 
         pseudoatom = _text(self._attr(dataset, 'PSEUDOATOM')) if 'PSEUDOATOM' in attrs else ''
