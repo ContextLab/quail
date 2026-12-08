@@ -1,7 +1,5 @@
-from __future__ import division
 import warnings
 import numpy as np
-import six
 from scipy.spatial.distance import cdist
 from ..distance import dist_funcs as distdict
 from ..helpers import shuffle_egg

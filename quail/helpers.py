@@ -1,12 +1,8 @@
 #!/usr/bin/env python
 
-from __future__ import division
-from builtins import str
-from builtins import range
 import pandas as pd
 import numpy as np
 import pickle
-import six
 
 def list2pd(all_data, subjindex=None, listindex=None):
     """
@@ -56,9 +52,10 @@ def format2tidy(df, subjname, listname, subjgroup, analysis=None, position=0):
     # Get the actual column name for subjects (first column after melt)
     # This may be 'Subject' or the actual index level name from the DataFrame
     subject_col = melted_df.columns[0]
-    melted_df[subjname]=""
-    for idx,sub in enumerate(melted_df[subject_col].unique()):
-        melted_df.loc[melted_df[subject_col]==sub,subjname]=subjgroup[idx]
+    # map each subject to its group label; mapping (instead of filling a
+    # string column in place) keeps whatever type the labels have
+    group_of = dict(zip(melted_df[subject_col].unique(), subjgroup))
+    melted_df[subjname] = melted_df[subject_col].map(group_of)
     if analysis=='spc':
         base = list(df.columns)
         melted_df['Position'] = base * int(melted_df.shape[0] / len(base))
@@ -120,7 +117,7 @@ def default_dist_funcs(dist_funcs, feature_example):
                 continue  # Preserve custom dist_funcs
             if key == 'item':
                 pass
-            elif isinstance(feature_example[key], (six.string_types, six.binary_type)):
+            elif isinstance(feature_example[key], (str, bytes)):
                 dist_funcs[key] = 'match'
             elif isinstance(feature_example[key], (int, np.integer, float)) or all([isinstance(i, (int, np.integer, float)) for i in feature_example[key]]):
                 dist_funcs[key] = 'euclidean'

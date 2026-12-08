@@ -5,7 +5,6 @@ from quail.egg import Egg, FriedEgg
 from quail.load import load_example_data
 import pytest
 import pandas as pd
-import six
 
 # generate some fake data
 presented = ['CAT', 'DOG', 'SHOE', 'HORSE']

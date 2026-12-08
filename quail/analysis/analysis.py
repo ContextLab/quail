@@ -1,13 +1,7 @@
 #!/usr/bin/env python
-from __future__ import division
-from __future__ import print_function
-from builtins import zip
-from builtins import range
-import six
 import numpy as np
 import pandas as pd
 import warnings
-import six
 from ..helpers import *
 from ..distance import dist_funcs as dist_funcs_dict
 from .recmat import recall_matrix

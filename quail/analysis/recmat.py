@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-import six
 from scipy.spatial.distance import cdist
 from ..helpers import check_nan, _format
 
