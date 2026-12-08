@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quail"
+version = "0.3.0"
+description = "A python toolbox for analyzing and plotting free recall data"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Contextual Dynamics Lab", email = "contextualdynamics@gmail.com" },
+]
+keywords = ["memory", "free recall", "psychology", "cognitive science"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering",
+]
+# the core requirements live in requirements.txt (single source)
+dynamic = ["dependencies"]
+
+[project.optional-dependencies]
+speech-decoding = ["openai-whisper"]
+efficient-learning = ["sqlalchemy"]
+test = ["pytest", "pytest-cov"]
+
+[project.urls]
+Homepage = "https://github.com/ContextLab/quail"
+Documentation = "https://cdl-quail.readthedocs.io/en/latest/"
+Issues = "https://github.com/ContextLab/quail/issues"
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+include = ["quail*"]
+
+[tool.setuptools.package-data]
+"quail.data" = ["*.egg", "*.csv", "*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

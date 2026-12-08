@@ -1,7 +1,4 @@
-try:
-    from importlib.metadata import version
-except ImportError:
-    from importlib_metadata import version
+from importlib.metadata import version
 
 from .load import load, load_example_data, load_egg, loadEL
 from .egg import Egg, FriedEgg
@@ -14,4 +11,3 @@ from .distance import *
 
 
 __version__ = version('quail')
-
