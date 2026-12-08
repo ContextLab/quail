@@ -896,7 +896,15 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
     # (including the colour cycle) are restored afterwards
     try:
         with mpl.rc_context():
-            sns.set_palette(DEFAULT_PALETTE)
+            # one color per group, spread over the whole palette so that
+            # two or three groups are easy to tell apart
+            hue_column = subjname if plot_type == 'subject' else listname
+            n_groups = (tidy_data[hue_column].nunique()
+                        if hue_column in tidy_data else 1)
+            if n_groups > 1:
+                sns.set_palette(sns.color_palette(DEFAULT_PALETTE, n_groups))
+            else:
+                sns.set_palette(DEFAULT_PALETTE)
             if plot_func is sns.kdeplot:
                 y, ylabel = _value(results)
                 ax = _draw_kde(tidy_data, y, ylabel, category, plot_type, listname, subjname, legend, **kwargs)

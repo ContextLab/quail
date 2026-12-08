@@ -554,7 +554,7 @@ def test_subjgroup_labels_the_subjects(grouped):
 
 @pytest.mark.parametrize('analysis', ['irt', 'lagcrl'])
 def test_default_colours_and_no_change_of_global_state(grouped, analysis):
-    viridis = [tuple(np.round(c, 4)) for c in sns.color_palette('viridis')]
+    viridis = [tuple(np.round(c, 4)) for c in sns.color_palette('viridis', 2)]
     rc_before = dict(matplotlib.rcParams)
     palette_before = sns.color_palette()
 

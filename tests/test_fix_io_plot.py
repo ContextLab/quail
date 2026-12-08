@@ -157,7 +157,10 @@ def _rgb(color):
 
 
 def test_figures_still_use_viridis(egg, halves):
-    viridis = [_rgb(c) for c in sns.color_palette('viridis')]
+    # two groups get two colors spread over the palette (changed in
+    # 0.3.0 at the maintainer's request: the first two of six were hard
+    # to tell apart)
+    viridis = [_rgb(c) for c in sns.color_palette('viridis', 2)]
 
     fig, ax = plt.subplots()
     quail.plot(egg.analyze('spc', listgroup=halves), ax=ax)
@@ -173,7 +176,7 @@ def test_figures_still_use_viridis(egg, halves):
     bars = [p for p in ax.patches if p.get_height() > 0]
     assert len(bars) == 2
     # seaborn desaturates bar colours slightly (saturation=.75)
-    expected = [_rgb(sns.desaturate(c, .75)) for c in sns.color_palette('viridis')[:2]]
+    expected = [_rgb(sns.desaturate(c, .75)) for c in sns.color_palette('viridis', 2)]
     assert [_rgb(b.get_facecolor()) for b in bars] == expected
 
 

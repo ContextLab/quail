@@ -101,8 +101,8 @@ real files; the end-to-end tests need the data:
 |-|-|-|
 |`healey2016_young`, `healey2016_older`|HealKaha15|PEERS younger / older adults|
 |`lohnas2015_ifr`, `lohnas2015_efr`|LohnEtal15|PEERS immediate / externalized free recall (L13)|
-|`healey2014_healetal14`|HealEtal14|PEERS sessions 1-14|
-|`healey2014_healkaha14`|HealKaha14|PEERS sessions 1-7|
+|`healey2014a`|HealEtal14|PEERS sessions 1-14|
+|`healey2014b`|HealKaha14|PEERS sessions 1-7|
 |`miller2013`|MillEtal12a|items delivered in a virtual town|
 |`polyn2011_fr`, `polyn2011_cued`|PolyEtal11|categorized lists: free recall / recall by category|
 |`polyn2009a`|PolyEtal09|size/animacy encoding tasks|
