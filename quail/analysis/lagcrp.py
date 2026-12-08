@@ -1,5 +1,6 @@
 import numpy as np
 from .recmat import recall_matrix, list_lengths
+from .smooth import smooth_weights, smooth_lagcrp
 from ..helpers import nanmean
 
 def counted_transitions(rec, n_items):
@@ -65,7 +66,7 @@ def check_ts(ts, width):
     return int(ts)
 
 def lagcrp_helper(egg, match='exact', distance=None,
-                  ts=None, features=None):
+                  ts=None, features=None, similarity=None, tau=1.0):
     """
     Computes probabilities for each transition distance (probability that a word
     recalled will be a given distance--in presentation order--from the previous
@@ -85,6 +86,29 @@ def lagcrp_helper(egg, match='exact', distance=None,
     transition.  When lists are averaged, NaNs are skipped, so a lag is NaN
     in the average only if it was never possible in any of the lists.
 
+    For 'smooth' matching, the r-th recalled item of a list counts as a
+    recall of the p-th presented item with the weight W[r, p] (similarity
+    weights that sum to 1 over the presented items; see
+    quail.analysis.smooth).  "Already recalled" becomes a quantity: the
+    mass of item p recalled before output position r is
+    m_r[p] = min(1, sum_{s<r} W[s, p]), and recall r is a first recall of
+    item p with the weight new_r[p] = W[r, p] * (1 - m_r[p]).  Every pair
+    of successive recalls (r, r + 1) and every pair of different presented
+    items p != q adds
+
+    - new_r[p] * new_{r+1}[q] to the numerator of the lag q - p (the
+      transition p -> q was made), and
+    - new_r[p] * sum_{q0 != p} new_{r+1}[q0] * avail(q | q0) to the
+      denominator of the lag q - p (the transition p -> q was possible),
+      where avail(q | q0) is 1 if q == q0 and 1 - m_{r+1}[q] otherwise.
+
+    The result is numerator / denominator, NaN where the denominator is 0;
+    the values lie between 0 and 1.  When every recalled item has the
+    weight 1 on one presented item, m is 1 for the items recalled so far
+    and 0 for the others, and the rule is the one above: the result is the
+    lag-CRP of exact matching.  A recalled item that is not similar to any
+    presented item (all weights 0) acts as an intrusion.
+
     Parameters
     ----------
     egg : quail.Egg
@@ -94,18 +118,36 @@ def lagcrp_helper(egg, match='exact', distance=None,
         Matching approach to compute recall matrix.  If exact, the presented and
         recalled items must be identical (default).  If best, the recalled item
         that is most similar to the presented items will be selected. If smooth,
-        a weighted average of all presented items will be used, where the
-        weights are derived from the similarity between the recalled item and
-        each presented item.
+        every recalled item matches every presented item of its list with a
+        weight proportional to their similarity (see `similarity` and the
+        definition above).
 
     distance : None, str, callable or dict
         The distance function used to compare presented and recalled items.
-        Applies only to 'best' and 'smooth' matching approaches.  None
+        Applies to 'best' and 'smooth' matching (for 'smooth' it sets the
+        default similarity and is the distance of the 'exp' similarity).
+        None
         (default) uses the egg's own distance function for each feature
         (egg.dist_funcs); a single distance is used for all features; a
         dictionary feature -> distance replaces the egg's distance function
         for those features.  See quail.distance.get_distance for what a
         distance can be.
+
+    features : str or list of str
+        Features to compare presented and recalled items on ('best' and
+        'smooth' matching).  Default: all features of the egg.
+
+    similarity : None, str or callable
+        Similarity metric of 'smooth' matching: 'correlation', 'cosine',
+        'exp' (exp(-tau * distance), with the distance given by `distance`)
+        or a function f(a, b) returning the matrix of similarities between
+        the rows of a (recalled items) and the rows of b (presented items).
+        None (default): derived from each feature's distance (a
+        'correlation' or 'cosine' distance gives that similarity, any other
+        distance gives 'exp').  Negative similarities are set to zero.
+
+    tau : float
+        Rate of the 'exp' similarity (default 1.0); must be positive.
 
     ts : int or None
         Largest absolute lag to return.  The result covers lags -ts..ts.
@@ -142,30 +184,15 @@ def lagcrp_helper(egg, match='exact', distance=None,
         np.divide(actual, possible, out=crp, where=possible > 0)
         return crp
 
-    def nlagcrp(distmat, ts=None):
-
-        def lagcrp_model(s):
-            idx = list(range(0, -s, -1))
-            return np.array([list(range(i, i+s)) for i in idx])
-
-        # remove nan columns
-        distmat = distmat[:,~np.all(np.isnan(distmat), axis=0)].T
-
-        model = lagcrp_model(distmat.shape[1])
-        lagcrp = np.zeros(ts * 2)
-        for rdx in range(len(distmat)-1):
-            item = distmat[rdx, :]
-            next_item = distmat[rdx+1, :]
-            if not np.isnan(item).any() and not np.isnan(next_item).any():
-                outer = np.outer(item, next_item)
-                lagcrp += np.array(list(map(lambda lag: np.mean(outer[model==lag]), range(-ts, ts))))
-        lagcrp /= ts
-        lagcrp = list(lagcrp)
-        lagcrp.insert(int(len(lagcrp) / 2), np.nan)
-        return np.array(lagcrp)
-
     width = egg.list_length
     ts = check_ts(ts, width)
+
+    if match == 'smooth':
+        weights = smooth_weights(egg, features=features, distance=distance,
+                                 similarity=similarity, tau=tau)
+        result = [smooth_lagcrp(w, width)[width - ts:width + ts + 1]
+                  for w in weights]
+        return nanmean(result, axis=0)
 
     opts = dict(match=match, distance=distance, features=features)
     if match == 'exact':
@@ -175,8 +202,6 @@ def lagcrp_helper(egg, match='exact', distance=None,
         lengths = list_lengths(egg)
         result = [lagcrp(lst, n, width)[width - ts:width + ts + 1]
                   for lst, n in zip(recmat, lengths)]
-    elif match == 'smooth':
-        result = np.atleast_2d(np.mean([nlagcrp(r, ts=ts) for r in recmat], 0))
     else:
         raise ValueError('Match must be set to exact, best or smooth.')
     return nanmean(result, axis=0)

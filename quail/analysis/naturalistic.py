@@ -91,6 +91,12 @@ def _check_feature(egg, feature, spec):
             "distance='euclidean')." % (feature, value))
 
 
+def _no_smooth(match):
+    if match == 'smooth':
+        raise ValueError("match='smooth' is not defined for the precision "
+                         "and distinctiveness analyses. Use match='exact'.")
+
+
 def _naturalistic_helper(egg, score, distance, features):
     if features is None:
         features = vector_features(egg)
@@ -138,7 +144,9 @@ def precision_helper(egg, match='exact', distance=None, features=None):
         'topics').
 
     match : str
-        Not used (accepted for consistency with the other analyses).
+        Not used (accepted for consistency with the other analyses), except
+        that 'smooth' raises a ValueError: smooth matching is not defined
+        for this analysis.
 
     distance : None, str, callable or dict
         None (default): correlation distance for every feature.  A single
@@ -158,6 +166,7 @@ def precision_helper(egg, match='exact', distance=None, features=None):
         One value per feature, averaged over the lists of the egg; NaN for
         a list without recalled items that carry the feature.
     """
+    _no_smooth(match)
     return _naturalistic_helper(egg, _precision, distance, features)
 
 
@@ -179,7 +188,9 @@ def distinctiveness_helper(egg, match='exact', distance=None, features=None):
         feature.
 
     match : str
-        Not used (accepted for consistency with the other analyses).
+        Not used (accepted for consistency with the other analyses), except
+        that 'smooth' raises a ValueError: smooth matching is not defined
+        for this analysis.
 
     distance : None, str, callable or dict
         As for the precision analysis: correlation distance by default.
@@ -194,4 +205,5 @@ def distinctiveness_helper(egg, match='exact', distance=None, features=None):
         One value per feature, averaged over the lists of the egg; NaN for
         a list without recalled items that carry the feature.
     """
+    _no_smooth(match)
     return _naturalistic_helper(egg, _distinctiveness, distance, features)

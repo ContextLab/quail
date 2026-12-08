@@ -11,6 +11,7 @@ from .lagcrp import lagcrp_helper
 from .clustering import fingerprint_helper
 from .irt import irt_helper, lagcrl_helper
 from .custom import custom_helper
+from .smooth import check_similarity, SMOOTH_ANALYSES
 from .naturalistic import (precision_helper, distinctiveness_helper,
                            vector_features)
 
@@ -38,7 +39,7 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
             n_perms=1000, parallel=False, match='exact',
             distance=None, features=None, ts=None, n_jobs=-1,
             irt_from='onset', posgroup=None, analysis_function=None,
-            **kwargs):
+            similarity=None, tau=1.0, **kwargs):
     """
     General analysis function that groups data by subject/list number and performs analysis.
 
@@ -141,16 +142,53 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
     match : str (exact, best or smooth)
         Matching approach to compute recall matrix.  If exact, the presented and
         recalled items must be identical (default).  If best, the recalled item
-        that is most similar to the presented items will be selected. If smooth,
-        a weighted average of all presented items will be used, where the
-        weights are derived from the similarity between the recalled item and
-        each presented item.
+        that is most similar to the presented items will be selected.
+
+        If smooth, every recalled item matches every presented item of its
+        list, in proportion to how similar the two are.  For one list this
+        is a matrix of weights W (recalled items x presented items):
+        the similarity of the r-th recalled item and the p-th presented
+        item along each feature (see `similarity`), with negative
+        similarities set to zero, averaged over the features (as 'best'
+        matching averages them) and normalized so that the weights of a
+        recalled item sum to 1 over the presented items of its list.  A
+        recalled item that is not similar to any presented item (all
+        similarities zero, negative or undefined) has the weight 0
+        everywhere and contributes nothing, like an intrusion in exact
+        matching.  The analyses are the weighted versions of the exact
+        ones:
+
+        - spc: the value for presentation position p is the expected
+          recall of that item, min(1, sum_r W[r, p]) (capped so that an
+          item does not count more than once, as for a repeated recall
+          in exact matching)
+        - accuracy: the mean of that expected recall over the presented
+          items of the list (or over each group of positions with
+          posgroup)
+        - pfr, pnr: the probability that the n-th recall is the item
+          presented at position p is W[n, p]
+        - lagcrp: each pair of successive recalls (r, r + 1) counts as a
+          transition from p to q with a weight proportional to
+          W[r, p] * W[r + 1, q], reduced by the mass of p and of q that
+          was recalled earlier in the list; the denominator is the
+          weighted count of the transitions that were possible (the
+          exact formulas are in the docstring of
+          quail.analysis.lagcrp.lagcrp_helper)
+
+        When every recalled item has the weight 1 on one presented item
+        (W is one-hot), each of these equals the result of exact
+        matching.  Smooth matching is available for these five analyses
+        only: for the fingerprint, temporal, precision, distinctiveness
+        and custom analyses match='smooth' raises a ValueError, and the
+        irt and lagcrl analyses accept only match='exact'.
 
     distance : None, str, callable or dict
         The distance function(s) used to compare items along their
         features: in the fingerprint and temporal analyses, in the
         precision and distinctiveness analyses, and for 'best' and 'smooth'
-        matching in the other analyses.  None (default): each feature is
+        matching in the other analyses (for 'smooth' it sets the default
+        similarity and is the distance of the 'exp' similarity; see
+        `similarity`).  None (default): each feature is
         compared with the egg's own distance function for it
         (egg.dist_funcs).  A single distance: it is used for all features.
         A dictionary feature -> distance: it replaces the egg's distance
@@ -201,6 +239,36 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         The function to run for analysis='custom' (the same as passing the
         function as analysis).
 
+    similarity : None, str or callable
+        The similarity metric of 'smooth' matching (only valid with
+        match='smooth'):
+
+        - 'correlation': the Pearson correlation of the two feature vectors
+        - 'cosine': the cosine of the angle between the two feature vectors
+        - 'exp': exp(-tau * distance), where the distance is the one that
+          `distance` (or egg.dist_funcs) gives for the feature
+          ('euclidean' if neither gives one)
+        - a function f(a, b), where a holds the feature values of the
+          recalled items and b those of the presented items of one list
+          (arrays with one row per item); it must return the array of
+          similarities of shape (len(a), len(b))
+
+        None (default): the similarity is derived, for each feature, from
+        the distance in effect for that feature (`distance` if given,
+        otherwise the egg's dist_funcs entry, as for 'best' matching): the
+        'correlation' distance gives 'correlation', the 'cosine' distance
+        gives 'cosine', and any other distance (a name or a function)
+        gives 'exp'.  A similarity given here is used for all features.
+        'correlation' and 'cosine' compare vectors of numbers: asking for
+        one by name with a feature of single numbers or text raises a
+        ValueError.
+
+    tau : float
+        The rate of the 'exp' similarity, exp(-tau * distance): the larger
+        tau, the faster the weight falls with distance, and the closer
+        smooth matching is to 'best' matching.  Must be positive.  Default
+        is 1.0.
+
     **kwargs
         Extra keyword arguments for a custom analysis function.  Not
         accepted for the other analyses.
@@ -226,7 +294,8 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
                     permute=permute, n_perms=n_perms, parallel=parallel,
                     match=match, distance=distance, features=features, ts=ts,
                     n_jobs=n_jobs, irt_from=irt_from, posgroup=posgroup,
-                    analysis_function=analysis_function, **kwargs)
+                    analysis_function=analysis_function,
+                    similarity=similarity, tau=tau, **kwargs)
         if isinstance(egg, (list, tuple)):
             return [analyze(e, analysis=analysis, **args) for e in egg]
         return [analyze(egg, analysis=a, **args) for a in analysis]
@@ -257,6 +326,19 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         if kwargs:
             raise TypeError('analyze() got unexpected keyword argument(s): '
                             + ', '.join(sorted(kwargs)))
+
+    if match == 'smooth':
+        if analysis not in SMOOTH_ANALYSES and analysis not in ('irt', 'lagcrl'):
+            # irt and lagcrl raise their own error for any match but 'exact'
+            raise ValueError(
+                "match='smooth' is defined for the accuracy, spc, pfr, pnr "
+                "and lagcrp analyses, not for %r. Use match='exact'%s."
+                % (analysis, " or match='best'"
+                   if analysis in ('fingerprint', 'temporal') else ''))
+        check_similarity(similarity, tau)
+    elif similarity is not None:
+        raise ValueError("similarity is only used with match='smooth', got "
+                         "match=%r" % (match,))
 
     if posgroup is not None:
         if analysis != 'accuracy':
@@ -323,6 +405,8 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         'analysis' : analyses[analysis]
     }
 
+    if match == 'smooth' and analysis in SMOOTH_ANALYSES:
+        opts.update({'similarity' : similarity, 'tau' : tau})
     if analysis == 'pfr':
         opts.update({'position' : 0})
     elif analysis == 'pnr':

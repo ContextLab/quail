@@ -27,7 +27,10 @@ def fingerprint_helper(egg, permute=False, n_perms=1000,
         Default is 1000.
 
     match : str (exact, best)
-        How recalled items are mapped onto presented items. If exact
+        How recalled items are mapped onto presented items.  'smooth'
+        matching is not defined for the clustering scores (they rank the
+        distance of each transition among the possible ones, which needs
+        one presented item per recalled item) and raises a ValueError.  If exact
         (default), a recalled item is the presented item with the same 'item'
         value; a recalled item that was not presented is an intrusion, and
         the transitions into and out of it are not scored. If best,
