@@ -35,6 +35,17 @@ efficient-learning = ["sqlalchemy>=1.4"]
 # reading eggs saved by quail 0.2.x (HDF5 files, blosc-compressed by default)
 legacy = ["h5py>=3.11", "hdf5plugin>=4.0"]
 test = ["pytest", "pytest-cov"]
+# building the documentation (docs/). The tutorials there are notebooks that
+# are committed with their outputs and are not run by the build; running them
+# again also needs the speech-decoding and legacy extras.
+docs = [
+    "sphinx>=7",
+    "furo",
+    "nbsphinx",
+    "nbclient",
+    "nbformat",
+    "ipykernel",
+]
 
 [project.urls]
 Homepage = "https://github.com/ContextLab/quail"

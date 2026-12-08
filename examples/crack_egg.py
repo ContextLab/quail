@@ -4,7 +4,7 @@
 Crack Egg
 =============================
 
-This an example of how to crack an egg (take a slice of subjects/lists from it)
+This is an example of how to crack an egg (take a slice of subjects/lists from it)
 
 """
 

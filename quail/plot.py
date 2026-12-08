@@ -16,7 +16,7 @@ mpl.rcParams['pdf.fonttype'] = 42
 # Default font sizes
 DEFAULT_LABEL_FONTSIZE = 14
 
-# Colours used when the caller does not pass a palette
+# Colors used when the caller does not pass a palette
 DEFAULT_PALETTE = "viridis"
 
 PLOT_STYLES = ['bar', 'violin', 'swarm', 'kde']
@@ -117,7 +117,7 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         one list group, which for the analyses of quail gives the same
         numbers as passing ``listgroup`` to ``analyze`` (without
         permutations). It therefore needs results with one row per list,
-        i.e. analysed without a ``listgroup``; a ValueError is raised if the
+        i.e. analyzed without a ``listgroup``; a ValueError is raised if the
         number of labels does not match the number of rows of a subject
         (unless the results are already grouped by exactly these labels, in
         which case nothing is done). By default the list groups that are
@@ -137,10 +137,12 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         Specifies the type of plot. If list (default), the list groupings
         (the ``listgroup`` given to ``analyze``, or given here) will
         determine the plot grouping. If subject, the subject groupings (subjgroup) will
-        determine the plot grouping. If split (accuracy, temporal and
-        fingerprint plots, precision and distinctiveness with one feature,
+        determine the plot grouping. If split (accuracy and temporal
+        plots, precision and distinctiveness with one feature,
         and custom analyses with one number per list), both the list groups
-        and subjgroup will determine the plot groupings ('split' raises a
+        and subjgroup will determine the plot groupings (for fingerprint
+        plots, 'split' draws one violin, bar, ... per feature over all rows
+        of the results, without separating the groups; 'split' raises a
         ValueError for accuracy by position group and for precision and
         distinctiveness with several features, whose x axis is taken by the
         position groups or features). If grid, a figure with one small panel
@@ -150,7 +152,7 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         ``figsize`` and Returns; fingerprints are drawn as bars unless
         plot_style is given, because a subject has only one score per
         feature and list group, and with plot_style='kde' the curves of a
-        panel are drawn over all of that subject's rows, so analyse without
+        panel are drawn over all of that subject's rows, so analyze without
         a ``listgroup`` to have one score per list; ``subjgroup`` is not used, ``title`` becomes
         the title of the whole figure, and ``ax`` cannot be given). Any
         other value raises a ValueError.
@@ -163,15 +165,15 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         for fingerprint, precision and distinctiveness plots), swarm or kde.
         Accuracy by position group (``posgroup`` of ``analyze``) is drawn
         with the position groups on the x axis, in the order of the columns
-        of the results, and one colour per list group ('list') or subject
+        of the results, and one color per list group ('list') or subject
         group ('subject'). Precision and distinctiveness are drawn like
         fingerprints, with the features on the x axis, if there are several
         features, and like accuracy if there is one (a single bar or violin
         then has no tick label). A custom analysis is drawn like accuracy if
         its function returned one number per list, and otherwise as lines
         against the column labels of the results (like spc; the x axis is
-        labelled 'Index' unless ``xlabel`` is given); the y axis is
-        labelled with the name of the function. 'kde' draws overlaid kernel
+        labeled 'Index' unless ``xlabel`` is given); the y axis is
+        labeled with the name of the function. 'kde' draws overlaid kernel
         density curves of the scores over the rows of the FriedEgg (one row
         per subject and list group): for fingerprints (and accuracy by
         position group, and precision and distinctiveness with several
@@ -229,7 +231,7 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
     xlabel : string
         Label of the x axis, instead of the one that the analysis gives it
         (e.g. the meaning of the values of a custom analysis that returns
-        several values per list, whose x axis is labelled 'Index' by
+        several values per list, whose x axis is labeled 'Index' by
         default).
 
     ncols : int
@@ -286,7 +288,7 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
       one value used for every panel; to give one per panel pass a list of
       lists with the shape of ``results``, e.g. ``ylim=[[0, 1], [0, .5]]``
       for two panels (an entry can be None for the default). Write RGB
-      colours as tuples so that they are not taken for per-panel lists.
+      colors as tuples so that they are not taken for per-panel lists.
 
     Returns
     ----------
@@ -593,7 +595,7 @@ def _draw_category(data, plot_func, x, y, ylabel, order, plot_type, listname,
                    subjname, legend, **kwargs):
     """
     One group of bars (violins, ...) per level of `x` (position groups or
-    features, in the order `order`), coloured by list group ('list') or
+    features, in the order `order`), colored by list group ('list') or
     subject group ('subject').
     """
     kwargs.setdefault('order', order)
@@ -735,7 +737,7 @@ def _draw_kde(data, value, label, category, plot_type, listname, subjname,
               legend, **kwargs):
     """
     Overlaid kernel density curves of the scores (column `value`) over the
-    rows of the data: one colour per level of `hue`, one line style per
+    rows of the data: one color per level of `hue`, one line style per
     level of `style`. `category` is the column of features or position
     groups, if there is one.
     """
@@ -893,7 +895,7 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
         kwargs['ax']=ax
 
     # plot! The default palette applies only while drawing: the rc settings
-    # (including the colour cycle) are restored afterwards
+    # (including the color cycle) are restored afterwards
     try:
         with mpl.rc_context():
             # one color per group, spread over the whole palette so that

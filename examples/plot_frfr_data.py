@@ -45,10 +45,7 @@ from collections import Counter
 import quail
 import matplotlib.pyplot as plt
 import seaborn as sns
-import warnings
 
-# Suppress RuntimeWarnings about empty slices
-warnings.filterwarnings('ignore', category=RuntimeWarning)
 
 # Create viridis palette for distinguishing 11 conditions
 viridis_palette = sns.color_palette("viridis", n_colors=11)
@@ -201,7 +198,7 @@ fig2, axes2 = plt.subplots(2, 1, figsize=(8, 8), sharey=True)
 
 # Features for fingerprint analysis (sentence case)
 fingerprint_features = ['Category', 'Size', 'Color', 'Location',
-                        'Word length', 'First letter', 'Temporal']
+                        'Word length', 'First letter', 'temporal']
 
 # Fingerprint - Early lists (top panel)
 print("\nComputing fingerprints (early lists)...")

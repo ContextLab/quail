@@ -4,9 +4,9 @@
 Plot Lag-CRP
 =============================
 
-This example plots a Lag-CRP as described in Kahana et al (1996).
+This example plots a Lag-CRP as described in Kahana (1996).
 Given the recall of a stimulus in position n, this plot shows the probability of
-recalling stimuli in neighboring stimulus positions (n+/-5).
+recalling next the stimulus from position n + lag, for each lag.
 
 """
 

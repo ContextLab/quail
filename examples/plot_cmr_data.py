@@ -34,10 +34,7 @@ from collections import Counter
 
 import quail
 import matplotlib.pyplot as plt
-import warnings
 
-# Suppress RuntimeWarnings about empty slices (from subjects with fewer lists)
-warnings.filterwarnings('ignore', category=RuntimeWarning)
 
 # Load the CMR dataset
 egg = quail.load_example_data('cmr')
@@ -104,7 +101,7 @@ axes[1, 0].set_ylim([0, 1])
 
 # 4. Memory Fingerprint - averaged across all lists
 avg_listgroup = ['average'] * egg.n_lists
-fingerprint = egg.analyze('fingerprint', features=['Task', 'Temporal'],
+fingerprint = egg.analyze('fingerprint', features=['Task', 'temporal'],
                           listgroup=avg_listgroup)
 fingerprint.plot(ax=axes[1, 1], title='Memory Fingerprint', ylim=[0, 1])
 axes[1, 1].set_xlabel('Feature')

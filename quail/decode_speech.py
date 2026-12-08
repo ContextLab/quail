@@ -143,7 +143,7 @@ def decode_speech(path, model_size='base', save=False, return_raw=False,
         False (default), the file is not decoded: the result is read from
         the saved file,
         so that corrections made by hand to the transcript are kept, and
-        model_size and **kwargs have no effect for that file; the Whisper
+        model_size and ``**kwargs`` have no effect for that file; the Whisper
         model is not even loaded if no file needs decoding.  If True, the
         file is decoded again (and, if save is True, the saved files are
         replaced).

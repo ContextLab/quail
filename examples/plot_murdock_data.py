@@ -34,10 +34,7 @@ Experimental Psychology, 64(5), 482-488. https://doi.org/10.1037/h0045106
 
 import quail
 import matplotlib.pyplot as plt
-import warnings
 
-# Suppress RuntimeWarnings about empty slices
-warnings.filterwarnings('ignore', category=RuntimeWarning)
 
 # Load the Murdock 1962 dataset
 egg = quail.load_example_data('murd62')
