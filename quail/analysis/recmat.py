@@ -38,7 +38,9 @@ def recall_matrix(egg, match='exact', distance=None, features=None):
       marks a recalled item that was not presented on that list (an
       intrusion, kept in its place in the recall sequence) and the unused
       positions after the last recall.  If an item was presented more than
-      once, the position of its first presentation is used.
+      once in a list, its first recall gets the position of its first
+      presentation, its second recall that of its second presentation, and
+      so on; a further recall gets the first position again (a repeat).
 
       For 'best': lists x recall positions x 1.  Each value is the
       presentation position (1-indexed) of the presented item most similar to
@@ -100,7 +102,18 @@ def _recmat_exact(presented, recalled, features):
                 m = [np.where((p==x).all(axis=1))[0] for x in r]
             except AttributeError:
                 m = []
-            result[li, :len(m)] = [x[0]+1 if len(x)>0 else np.nan for x in m]
+            # an item presented more than once: its k-th recall is its k-th
+            # presentation (a further recall repeats the first one)
+            n_recalled = {}
+            positions = []
+            for x in m:
+                if len(x) == 0:
+                    positions.append(np.nan)
+                    continue
+                k = n_recalled.get(x[0], 0)
+                n_recalled[x[0]] = k + 1
+                positions.append(x[k] + 1 if k < len(x) else x[0] + 1)
+            result[li, :len(m)] = positions
     return result
 
 def _recmat_smooth(presented, recalled, features, distance, match):
@@ -156,7 +169,7 @@ def _similarity_smooth(presented, recalled, features, distance):
             r = np.vstack(list(filter(lambda x: (x is not np.nan) and (np.size(x) > 0), r)))
             tmp = 1 - _distances(r, p, specs[i])
             res[li, i, :tmp.shape[0], :] =  tmp
-    if any(isinstance(spec, str) and spec == 'correlation' for spec in specs):
-        return nanmean(res, 1)
-    else:
-        return np.mean(res, 1)
+    # mean over the features, leaving out a feature a recalled item has no
+    # value for (NaN, e.g. the 'Temporal' value of an item that was not
+    # presented); a recall without any value stays NaN
+    return nanmean(res, 1)

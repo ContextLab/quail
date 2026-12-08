@@ -80,6 +80,83 @@ def has_item(cell):
         return False
     return not (isinstance(item, (float, np.floating)) and np.isnan(item))
 
+def _item_key(item):
+    """A hashable stand-in for an item (items can be lists or arrays)"""
+    try:
+        hash(item)
+        return item
+    except TypeError:
+        return ('__unhashable__', repr(np.asarray(item, dtype=object).tolist()))
+
+def match_presented(pres_items, rec_items):
+    """
+    Which presented item each recalled item is, by exact matching
+
+    A recalled item is the presented item of its list with the same 'item'
+    value.  If an item was presented more than once in the list, its first
+    recall is the first presentation, its second recall the second
+    presentation, and so on; once every presentation has been recalled, a
+    further recall of the item is a repeat of its first presentation.
+
+    Parameters
+    ----------
+    pres_items : sequence
+        The 'item' values of one presented list, in order of presentation
+
+    rec_items : sequence
+        The 'item' values recalled for that list, in order of recall
+
+    Returns
+    ----------
+    indices : list of int
+        For each recalled item, the position (from 0) in pres_items of the
+        presented item it is; -1 for a recalled item that was not presented
+        (an intrusion).
+    """
+    positions = {}
+    for i, item in enumerate(pres_items):
+        positions.setdefault(_item_key(item), []).append(i)
+    n_recalled = {}
+    indices = []
+    for item in rec_items:
+        key = _item_key(item)
+        where = positions.get(key)
+        if not where:
+            indices.append(-1)
+            continue
+        k = n_recalled.get(key, 0)
+        n_recalled[key] = k + 1
+        indices.append(where[k] if k < len(where) else where[0])
+    return indices
+
+def add_rec_temporal(pres, rec):
+    """
+    Gives recalled items without a 'Temporal' feature the 'Temporal' value
+    of the presented item they are (see match_presented), in place
+
+    pres, rec : nested lists (subjects x lists x items) of item dictionaries
+
+    A recalled item that was not presented on its list (an intrusion) gets
+    NaN: it has no serial position.  Recalled items that already have a
+    'Temporal' value keep it.  Entries that are not items (padding) are not
+    touched.
+    """
+    for psub, rsub in zip(pres, rec):
+        for plist, rlist in zip(psub, rsub):
+            cells = [c for c in rlist if has_item(c) and 'Temporal' not in c]
+            if len(cells) == 0:
+                continue
+            shown = [c for c in plist if has_item(c)]
+            # all the recalls of the list are matched, so that the k-th
+            # recall of an item presented more than once is its k-th
+            # presentation
+            recalled = [c for c in rlist if has_item(c)]
+            where = match_presented([c['item'] for c in shown],
+                                    [c['item'] for c in recalled])
+            for c, i in zip(recalled, where):
+                if 'Temporal' not in c:
+                    c['Temporal'] = shown[i].get('Temporal', np.nan) if i >= 0 else np.nan
+
 def times2df(times, like, name):
     """
     Checks item times and puts them in a DataFrame shaped like `like`

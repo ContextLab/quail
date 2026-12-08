@@ -6,7 +6,7 @@ import warnings
 from joblib import Parallel, delayed
 import multiprocessing
 from .egg import Egg
-from .helpers import parse_egg, shuffle_egg
+from .helpers import parse_egg
 from .analysis.analysis import _analyze_chunk
 from .analysis.clustering import fingerprint_helper
 from .distance import get_distance
@@ -214,7 +214,10 @@ class OptimalPresenter(object):
     params : dict
         Parameters of the reordering methods, merged into the defaults:
         'alpha' (default 4), the exponent applied to the fingerprint when
-        sampling features in the 'stick' methods; 'tau' (default 1), the
+        sampling features in the 'stick' methods (a feature is sampled with
+        probability proportional to score ** alpha * 100 rounded down to a
+        whole number, but at least 1 if the score is above 0, so only a
+        feature with a score of exactly 0 is never sampled); 'tau' (default 1), the
         exponent (or scale) applied to item similarities when sampling the
         next item; and 'fingerprint', a quail.Fingerprint (default: an empty
         one). (default: None)
@@ -299,7 +302,8 @@ class OptimalPresenter(object):
             'best_choice' builds `nperms` orders item by item, sampling each
             next item according to the fingerprint it would give, and keeps
             the closest (or farthest);
-            'random' shuffles.
+            'random' puts the presented items in a random order (whatever
+            the strategy).
 
         nperms : int
             Number of candidate orders. Used by the 'permute', 'best_stick'
@@ -308,7 +312,9 @@ class OptimalPresenter(object):
         strategy : str or None
             The strategy to use to reorder the list.  This can be 'stabilize',
             'destabilize', 'random' or None.  If None, the self.strategy field
-            will be used. (default: None)
+            will be used. (default: None)  With 'random' the presented items
+            are put in a random order, whatever the method, and no
+            fingerprint is needed.
 
         distfun : str or function
             The distance function to compare each candidate's fingerprint to
@@ -333,7 +339,10 @@ class OptimalPresenter(object):
         Returns
         ----------
         egg : quail.Egg
-            Egg re-sorted to match fingerprint
+            Egg re-sorted to match fingerprint: its presented items are the
+            items of `egg` in the new order, with their features, and its
+            recalled items are the same items in the same order (the recalls
+            of `egg` are not used)
         """
 
         # if strategy is not set explicitly, default to the class strategy
@@ -350,7 +359,14 @@ class OptimalPresenter(object):
                              ', '.join(ORDER_STRATEGIES))
 
         if (strategy=='random') or (method=='random'):
-            return shuffle_egg(egg)
+            # the presented items in a random order; as for the other
+            # strategies, the recalls of the returned egg are the presented
+            # items in their new order
+            pres, rec, feature_dicts, dist_funcs = parse_egg(egg)
+            shuffled = np.random.permutation(len(pres)).tolist()
+            return Egg(pres=[list(pres[shuffled])], rec=[list(pres[shuffled])],
+                       features=[list(feature_dicts[shuffled])],
+                       dist_funcs=dist_funcs)
 
         # the target fingerprint and the names of its features
         if fingerprint is None:
@@ -468,7 +484,7 @@ def _sample(rng, counts):
         Source of random numbers. Exactly one draw is made.
 
     counts : array-like
-        Weights, one per index. They need not sum to 1 (they are normalised).
+        Weights, one per index. They need not sum to 1 (they are normalized).
         A weight is rounded down to a whole number of units, as a piece of the
         old stick was, so a weight below 1 counts as 0 (the callers scale
         their weights by 100). A weight that is not a positive finite number
@@ -495,6 +511,23 @@ def _sample(rng, counts):
     if total <= 0:
         return int(rng.choice(len(counts)))
     return int(rng.choice(len(counts), p=counts / total))
+
+def _whole_units(weights):
+    """
+    Feature weights as whole units of the 'stick' (see _sample), without
+    losing a feature
+
+    _sample rounds weights down to whole units, so a weight between 0 and 1
+    would count as 0 and its feature would never be drawn: with the default
+    alpha of 4, that is every feature with a clustering score below about
+    0.32 (0.3 ** 4 * 100 = 0.81).  Here weights are rounded down as before,
+    except that a weight above 0 is at least one unit.  A feature is
+    therefore left out only if its weight is exactly 0 (or not a positive
+    finite number).  Weights of 1 or more are not changed.
+    """
+    weights = np.asarray(weights, dtype=float)
+    small = np.isfinite(weights) & (weights > 0) & (weights < 1)
+    return np.where(small, 1.0, weights)
 
 def order_stick(presenter, egg, dist_dict, strategy, fingerprint,
                 features=None, rng=None):
@@ -533,7 +566,7 @@ def _stick_indices(pres, dist_dict, strategy, fingerprint, features, alpha,
         weights = 1 - weights
 
     # a 'stick' of feature weights
-    feature_stick = np.power(weights, alpha) * 100
+    feature_stick = _whole_units(np.power(weights, alpha) * 100)
 
     # distances as arrays, if dist_dict comes from compute_distances_dict
     position = _positions(dist_dict, pres)

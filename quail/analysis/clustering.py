@@ -4,7 +4,7 @@ from scipy.spatial.distance import cdist
 from ..distance import dist_funcs as distdict
 from .. import distance as _distance
 from ..distance import get_distance, feature_distances
-from ..helpers import nanmean
+from ..helpers import nanmean, match_presented
 
 
 def fingerprint_helper(egg, permute=False, n_perms=1000,
@@ -34,7 +34,17 @@ def fingerprint_helper(egg, permute=False, n_perms=1000,
         each recalled item is mapped, separately for every feature, to the
         presented item whose value of that feature is closest (using the
         egg's distance function for that feature), so recalled items need
-        that feature.
+        that feature; a recalled item without a value for the feature (the
+        key is missing, or the value is NaN) is left out of the sequence
+        for that feature.  For the 'Temporal' feature this means: recalled
+        items that were given as bare items get the serial position of the
+        presented item with the same 'item' value when the egg is made, so
+        'best' matching then follows the exactly matched recalls and leaves
+        out the intrusions.  If the recalled items carry their own
+        'Temporal' values (e.g. their position in the recall sequence),
+        those are matched to the nearest serial position, which says
+        nothing about recall order: use match='exact' for temporal
+        clustering unless the values are estimates of serial position.
 
     distance : None, str, callable or dict
         The distance function of each feature.  None (default): every
@@ -279,7 +289,7 @@ def _euclidean_distances(a, b):
     and the function returns sqrt(d.dot(d)) for the difference d of two
     rows. With one column that is sqrt(d * d), computed here for all pairs at
     once. With several columns the same dot product is taken pair by pair (a
-    vectorised sum could add the squares in another order and differ in the
+    vectorized sum could add the squares in another order and differ in the
     last bit); when a and b are the same matrix only half of the pairs are
     computed, because d.dot(d) is the same for d and -d.
     """
@@ -322,15 +332,11 @@ INTRUSION = -1
 def _match_exact(pres_items, rec_items):
     """
     Index of the presented item for each recalled item, in order of recall;
-    INTRUSION (-1) for a recalled item that was not presented
+    INTRUSION (-1) for a recalled item that was not presented.  The k-th
+    recall of an item that was presented more than once is its k-th
+    presentation (see quail.helpers.match_presented).
     """
-    try:
-        p_map = {item: i for i, item in enumerate(pres_items)}
-        return [p_map.get(item, INTRUSION) for item in rec_items]
-    except TypeError:
-        # unhashable items (e.g. lists)
-        return [pres_items.index(item) if item in pres_items else INTRUSION
-                for item in rec_items]
+    return match_presented(pres_items, rec_items)
 
 
 def _match_best(p, rec_cells, feature, metric):

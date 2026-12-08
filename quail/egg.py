@@ -8,7 +8,7 @@ from .analysis.analysis import analyze
 from .plot import plot
 from .helpers import (list2pd, default_dist_funcs, crack_egg, fill_missing,
                       merge_pres_feats, df2list, times2df, TIME_FIELDS,
-                      expand_listgroup)
+                      expand_listgroup, add_rec_temporal)
 
 class Egg(object):
     """
@@ -37,9 +37,22 @@ class Egg(object):
 
         For lists/arrays, each item can be a string representing the stimulus or a
         dictionary with 'item' key for the stimulus name and additional keys for features.
+        Presented items without a 'Temporal' feature are given one: their
+        serial position in the list, counted from 0.  If the same item is
+        presented more than once in a list, each presentation is a separate
+        item with its own position.
 
     rec : list, np.ndarray, or pd.DataFrame
         Recalled stimuli/stimulus features. Same format options as pres.
+        A recalled item is the presented item of its list with the same
+        'item' value.  If that item was presented more than once, its first
+        recall counts as the first presentation, its second recall as the
+        second, and so on (a further recall is a repeat).  Recalled items
+        given as lists without a 'Temporal' feature get the 'Temporal'
+        value (serial position) of the presented item they are; a recalled
+        item that was not presented on its list (an intrusion) gets NaN.
+        Clustering scores with match='exact' never read the features of
+        recalled items, so this value only matters for match='best'.
 
     features : list (subjects) of lists (experiment) of lists (list/block) of strings or dictionaries.
         This is DEPRECATED, but left in for legacy support. This is a nested list
@@ -247,13 +260,11 @@ class Egg(object):
 
         # if rec is strings, reformat
         # Check for empty lists
-        if len(rec)>0 and len(rec[0])>0 and len(rec[0][0])>0 and type(rec[0][0][0]) is not dict:
+        # (judged from the first recalled item of the egg: the first list
+        # may have no recalls)
+        first_rec = next((x for z in rec for y in z for x in y), None)
+        if first_rec is not None and type(first_rec) is not dict:
             rec = [[[{'item' : x} for x in y] for y in z] for z in rec]
-        elif rec and rec[0] and rec[0][0] and (len(rec[0][0]) == 0):
-            # Empty recall list. Need to ensure it's structured correctly?
-            # If input was [[]], it's list(list(list)).
-            # But "fill_missing" might have padded it?
-            pass
 
         # if item is missing from pres, add it
         if len(pres)>0 and len(pres[0])>0 and len(pres[0][0])>0 and 'item' not in pres[0][0][0]:
@@ -262,10 +273,13 @@ class Egg(object):
             [[[x.update({'Temporal' : i}) for i, x in enumerate(y)] for y in z] for z in pres]
 
         # if item is missing from rec, add it
-        if len(rec)>0 and len(rec[0])>0 and len(rec[0][0])>0 and 'item' not in rec[0][0][0]:
+        first_rec = next((x for z in rec for y in z for x in y), None)
+        if first_rec is not None and 'item' not in first_rec:
             [[[x.update({'item' : i}) for i, x in enumerate(y)] for y in z] for z in rec]
-        if len(rec)>0 and len(rec[0])>0 and len(rec[0][0])>0 and 'Temporal' not in rec[0][0][0]:
-            [[[x.update({'Temporal' : i}) for i, x in enumerate(y)] for y in z] for z in rec]
+        # a recalled item without a 'Temporal' feature gets the serial
+        # position ('Temporal' value) of the presented item it is; NaN if it
+        # was not presented on its list (see helpers.add_rec_temporal)
+        add_rec_temporal(pres, rec)
 
         # attach features and dist funcs if they are passed
         if features is not None:

@@ -29,6 +29,9 @@ analyses = {
     'custom' : custom_helper
 }
 
+# analyses that map recalled onto presented items with a recall matrix
+RECMAT_ANALYSES = ['accuracy', 'spc', 'pfr', 'pnr', 'lagcrp']
+
 # main analysis function
 def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
             listname=None, analysis=None, position=0, permute=False,
@@ -162,7 +165,10 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         Feature(s) to use: the features to compute clustering for
         (fingerprint analysis), or the features used to compare presented
         and recalled items ('best' and 'smooth' matching in the other
-        analyses).  Default is all features of the egg.
+        analyses).  Default is all features of the egg.  For 'best' and
+        'smooth' matching in the accuracy, spc, pfr, pnr and lagcrp
+        analyses the egg must then have a feature other than 'Temporal'
+        (the serial position quail adds): otherwise a ValueError is raised.
 
     ts : int
         Optional argument for the lagcrp and lagcrl analyses: the largest
@@ -290,6 +296,15 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
             distance = 'correlation'
     elif features is None:
         features = egg.feature_names
+        if (match in ('best', 'smooth') and analysis in RECMAT_ANALYSES
+                and not [f for f in features if f != 'Temporal']):
+            raise ValueError(
+                "match=%r compares recalled and presented items along "
+                "their features, but this egg has no features other than "
+                "the serial position quail adds ('Temporal'), which says "
+                "nothing about which presented item a recalled item is. "
+                "Use match='exact', or give the items features."
+                % (match,))
 
     # checks the distance(s); what each feature uses is worked out per chunk
     feature_distances(getattr(egg, 'dist_funcs', None), distance)

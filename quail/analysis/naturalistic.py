@@ -62,6 +62,35 @@ def _distinctiveness(sim, is_correlation=None):
     return float(nanmean(z.max(axis=0)))
 
 
+def _check_feature(egg, feature, spec):
+    """
+    Raises a ValueError if the precision and distinctiveness analyses cannot
+    be computed along a feature: its values are text, or they are single
+    numbers and the distance is the correlation distance (the correlation of
+    two single numbers is not defined, so every score would be NaN).  Judged
+    from the first presented item that has the feature; a feature that no
+    presented item has is left alone (its scores are NaN).
+    """
+    value = next((cell[feature] for cell in egg.pres.values.ravel()
+                  if has_item(cell) and feature in cell), None)
+    if value is None:
+        return
+    if isinstance(value, (str, bytes)) or np.asarray(value).dtype.kind in 'USO':
+        raise ValueError(
+            'The precision and distinctiveness analyses cannot use the '
+            'feature %r: its values are text (e.g. %r), and these analyses '
+            'compare vectors of numbers (e.g. topic vectors). Choose a '
+            'vector feature with features=.' % (feature, value))
+    if np.size(value) < 2 and isinstance(spec, str) and spec == 'correlation':
+        raise ValueError(
+            'The precision and distinctiveness analyses cannot use the '
+            'feature %r with the correlation distance: its values are '
+            'single numbers (e.g. %r), and a correlation needs vectors, so '
+            'every score would be NaN. Choose a vector feature with '
+            'features=, or pass another distance (e.g. '
+            "distance='euclidean')." % (feature, value))
+
+
 def _naturalistic_helper(egg, score, distance, features):
     if features is None:
         features = vector_features(egg)
@@ -74,6 +103,8 @@ def _naturalistic_helper(egg, score, distance, features):
     if distance is None:
         distance = 'correlation'
     distances = feature_distances(getattr(egg, 'dist_funcs', None), distance)
+    for feature in features:
+        _check_feature(egg, feature, distances.get(feature, 'correlation'))
     result = np.full((egg.pres.shape[0], len(features)), np.nan)
     for row, (pres_cells, rec_cells) in enumerate(zip(egg.pres.values, egg.rec.values)):
         for col, feature in enumerate(features):
@@ -117,7 +148,9 @@ def precision_helper(egg, match='exact', distance=None, features=None):
 
     features : str or list of str
         Feature(s) to use.  Default (None): the features whose values are
-        vectors.
+        vectors.  A feature whose values are text, or single numbers
+        compared with the correlation distance, raises a ValueError (the
+        same holds for the distinctiveness analysis).
 
     Returns
     ----------
