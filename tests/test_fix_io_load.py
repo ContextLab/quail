@@ -334,7 +334,9 @@ def _participant(uniqueid, experimenter, words, offset):
 @pytest.fixture(scope='module')
 def psiturk(tmp_path_factory):
     """A real SQLite database, wordpool file and transcript folder."""
-    root = tmp_path_factory.mktemp('psiturk')
+    # sqlalchemy comes with the optional "efficient-learning" extra
+    pytest.importorskip('sqlalchemy')
+    root =tmp_path_factory.mktemp('psiturk')
     wordpool = _wordpool()
     wordpool_path = str(root / 'wordpool.csv')
     wordpool.to_csv(wordpool_path, index=False)
@@ -405,6 +407,7 @@ def test_db2df_applies_filters(psiturk):
 
 
 def test_db2df_missing_database_raises(tmp_path):
+    pytest.importorskip('sqlalchemy')
     with pytest.raises(Exception) as err:
         _db2df(str(tmp_path / 'absent.db'))
     assert 'turkdemo' in str(err.value) or 'absent.db' in str(err.value)
