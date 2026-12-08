@@ -1,14 +1,25 @@
 #!/usr/bin/env python
 import numpy as np
+import pandas as pd
 from scipy.spatial.distance import cdist
 import warnings
 from joblib import Parallel, delayed
 import multiprocessing
 from .egg import Egg
-from .helpers import default_dist_funcs, parse_egg, shuffle_egg
+from .helpers import parse_egg, shuffle_egg
 from .analysis.analysis import _analyze_chunk
-from .analysis.clustering import fingerprint_helper, _get_weights
+from .analysis.clustering import fingerprint_helper
 from .distance import dist_funcs as builtin_dist_funcs
+
+# reordering methods and strategies understood by OptimalPresenter.order
+ORDER_METHODS = ['permute', 'stick', 'best_stick', 'best_choice', 'random']
+ORDER_STRATEGIES = ['random', 'stabilize', 'destabilize']
+
+# with parallel=None, candidate orders are computed in parallel only when at
+# least this many are requested (starting worker processes costs more than a
+# small number of candidates takes to compute)
+PARALLEL_MIN_PERMS = 1000
+
 
 class Fingerprint(object):
     """
@@ -23,33 +34,52 @@ class Fingerprint(object):
     ----------
 
     init : quail.Egg
-        Data to initialize the fingerprint instance
+        Data to initialize the fingerprint instance. If given, the fingerprint
+        is computed from this egg (averaged over its subjects and lists), `n`
+        is incremented by one and `state` is ignored. (default: None)
 
-    features : list
-        Features to consider for fingerprint analyses, defaults to all.
+    features : list or str
+        Names of the features to include in the fingerprint. 'all' (default)
+        or None uses every feature of the egg the fingerprint is first computed
+        from (`egg.feature_names`, in that order).
 
     state : np.array
-        The current fingerprint (an array of real numbers between 0 and 1,
-        inclusive) initialized to all 0.5
+        A starting fingerprint: one clustering score (a real number between 0
+        and 1, inclusive) per feature. Only used if `init` is None. If a
+        pandas Series is passed and `features` is 'all', the feature names are
+        taken from its index. (default: None)
 
     n : int
-        a counter specifying how many lists went into estimating the current
-        fingerprint (initialize to 0)
+        A counter specifying how many estimates went into `state`. It is the
+        weight given to `state` when the fingerprint is updated, so a `state`
+        passed with n=0 is replaced by the first update. (default: 0)
 
     permute : bool
         A boolean flag specifying whether to use permutations to compute the
-        fingerprint (default: True)
+        fingerprint from `init` (default: False)
 
+    nperms : int
+        Number of permutations to use if `permute` is True (default: 1000)
 
-    dist_funcs : dict (optional)
-        A dictionary of custom distance functions for stimulus features.  Each
-        key should be the name of a feature
-        and each value should be an inline distance function
-        (e.g. `dist_funcs['feature_n'] = lambda a, b: abs(a-b)`)
+    parallel : bool
+        Whether to compute the fingerprint of `init` in parallel
+        (default: False)
 
-    meta : dict (optional)
-        Meta data about the study (i.e. version, description, date, etc.) can be
-        saved here.
+    Attributes
+    ----------
+
+    state : np.array or None
+        The current fingerprint: the mean of the fingerprints it has been
+        initialized and updated with (None until there is one).
+
+    features : list or None
+        Names of the features, in the order of the values in `state`.
+
+    n : int
+        Number of estimates that have gone into `state`.
+
+    history : list
+        The fingerprint computed at initialization and by each update.
     """
 
     def __init__(self, init=None, features='all', state=None, n=0,
@@ -57,60 +87,101 @@ class Fingerprint(object):
 
         self.history = []
 
+        if features is None or (isinstance(features, str) and features == 'all'):
+            self.features = None
+        elif isinstance(features, str):
+            self.features = [features]
+        else:
+            self.features = list(features)
+
         if init is not None:
-            data = _analyze_chunk(init,
-                                analysis=fingerprint_helper,
-                                analysis_type='fingerprint',
-                                pass_features=True,
-                                permute=permute,
-                                n_perms=nperms,
-                                parallel=parallel)
-            self.state = np.mean(data, 0)
-            self.features = data.columns.values.tolist()
+            self.state = self._compute(init, permute, nperms, parallel)
             self.history.append(self.state)
-            n+=1
+            n += 1
         else:
             self.state = state
-            self.features = None if state is None else getattr(state, 'index', None)
+            if self.features is None and isinstance(state, pd.Series):
+                self.features = list(state.index)
 
         self.n = n
+
+    def _compute(self, egg, permute, nperms, parallel):
+        """Mean fingerprint of an egg, over this fingerprint's features"""
+        if self.features is None:
+            self.features = list(egg.feature_names)
+        data = _analyze_chunk(egg,
+                              analysis=fingerprint_helper,
+                              analysis_type='fingerprint',
+                              pass_features=True,
+                              features=self.features,
+                              permute=permute,
+                              n_perms=nperms,
+                              parallel=parallel)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            return np.nanmean(data.values.astype(float), 0)
 
     def update(self, egg, permute=False, nperms=1000,
                  parallel=False):
         """
         In-place method that updates fingerprint with new data
 
+        The state is a running mean: after an update it equals
+        (state * n + new) / (n + 1), where new is the fingerprint of `egg`, and
+        n is then incremented. A fingerprint initialized from an egg and
+        updated k-1 times is therefore the mean of those k fingerprints. If a
+        feature's score is missing (NaN) in the new fingerprint, the current
+        value for that feature is kept.
+
         Parameters
         ----------
         egg : quail.Egg
             Data to update fingerprint
+
+        permute : bool
+            Whether to use permutations to compute the fingerprint of `egg`
+            (default: False)
+
+        nperms : int
+            Number of permutations to use if `permute` is True (default: 1000)
+
+        parallel : bool
+            Whether to compute the fingerprint of `egg` in parallel
+            (default: False)
+
         Returns
         ----------
         None
         """
 
-        # increment n
-        self.n+=1
-
-        next_weights = np.nanmean(_analyze_chunk(egg,
-                          analysis=fingerprint_helper,
-                          analysis_type='fingerprint',
-                          pass_features=True,
-                          permute=permute,
-                          n_perms=nperms,
-                          parallel=parallel).values, 0)
+        next_weights = self._compute(egg, permute, nperms, parallel)
 
         if self.state is not None:
 
-            # multiply states by n
-            c = self.state*self.n
+            state = np.asarray(self.state, dtype=float)
+            if state.shape != next_weights.shape:
+                if state.size != next_weights.size:
+                    raise ValueError('The fingerprint has ' + str(state.size) +
+                                     ' values but the new data has ' +
+                                     str(next_weights.size) + ' features: ' +
+                                     str(self.features))
+                state = state.reshape(next_weights.shape)
 
-            # update state
-            self.state = np.nansum(np.array([c, next_weights]), axis=0)/(self.n+1)
+            # running mean, weighting the current state by the number of
+            # estimates that went into it
+            updated = (state * self.n + next_weights) / (self.n + 1)
+
+            # a missing value on either side leaves the other one unchanged
+            updated = np.where(np.isnan(next_weights), state, updated)
+            updated = np.where(np.isnan(state), next_weights, updated)
+            self.state = updated
 
         else:
 
             self.state = next_weights
+
+        # increment n
+        self.n += 1
 
         # update the history
         self.history.append(next_weights)
@@ -120,44 +191,46 @@ class Fingerprint(object):
 
 class OptimalPresenter(object):
     """
-    A class that reorders stimuli to optimize memory performance
+    A class that reorders stimulus lists with respect to a memory fingerprint
 
-    A memory fingerprint can be defined as a subject's tendency to cluster their
-    recall responses with respect to more than one stimulus feature dimensions.
-    What is a 'stimulus feature dimension' you ask? It is simply an attribute of
-    the stimulus, such as its color, category, spatial location etc.
+    Given a list of stimuli (an egg with one subject and one list) and a target
+    fingerprint, the presenter returns the same stimuli in an order whose
+    feature clustering matches the fingerprint ('stabilize'), opposes it
+    ('destabilize') or is shuffled ('random'). See the `order` method.
 
     Parameters
     ----------
 
-    init : quail.Egg
-        Data to initialize the fingerprint instance
+    strategy : str
+        The reordering strategy: 'random' (default), 'stabilize' or
+        'destabilize'. Can be changed with `set_strategy` or overridden in
+        each call to `order`.
 
     features : list
-        Features to consider for fingerprint analyses, defaults to all.
+        Names of the features that the values of the fingerprint refer to, in
+        order. Only used if the fingerprint does not already have feature
+        names (e.g. when a bare array is passed to `order`). (default: None)
 
-    state : np.array
-        The current fingerprint (an array of real numbers between 0 and 1,
-        inclusive) initialized to all 0.5
+    params : dict
+        Parameters of the reordering methods, merged into the defaults:
+        'alpha' (default 4), the exponent applied to the fingerprint when
+        sampling features in the 'stick' methods; 'tau' (default 1), the
+        exponent (or scale) applied to item similarities when sampling the
+        next item; and 'fingerprint', a quail.Fingerprint (default: an empty
+        one). (default: None)
 
-    n : int
-        a counter specifying how many lists went into estimating the current
-        fingerprint (initialize to 0)
+    fingerprint : quail.Fingerprint
+        The target fingerprint. Takes precedence over params['fingerprint'].
+        (default: None)
 
-    permute : bool
-        A boolean flag specifying whether to use permutations to compute the
-        fingerprint (default: True)
+    Attributes
+    ----------
 
+    strategy : str
+        The current reordering strategy
 
-    dist_funcs : dict (optional)
-        A dictionary of custom distance functions for stimulus features.  Each
-        key should be the name of a feature
-        and each value should be an inline distance function
-        (e.g. `dist_funcs['feature_n'] = lambda a, b: abs(a-b)`)
-
-    meta : dict (optional)
-        Meta data about the study (i.e. version, description, date, etc.) can be
-        saved here.
+    params : dict
+        The current parameters ('alpha', 'tau' and 'fingerprint')
     """
 
     def __init__(self, strategy='random', features=None, params=None,
@@ -176,16 +249,12 @@ class OptimalPresenter(object):
 
         if fingerprint is not None:
             self.params['fingerprint'] = fingerprint
-            
-        # If features provided, update fingerprint features?
-        # The Fingerprint element in params needs features set.
+
+        # name the fingerprint's features if it does not have names yet
         if features is not None:
-            # If current fingerprint is empty/default, set features?
-            # Or just store features in params?
-            # get_features() calls self.features on fingerprint.
             if self.params['fingerprint'].features is None:
                 self.params['fingerprint'].features = features
-        
+
         self.strategy = strategy
 
     def set_params(self, name, value):
@@ -196,7 +265,7 @@ class OptimalPresenter(object):
 
     def get_params(self, name):
         """
-        Sets a parameter to a particular value
+        Returns the value of a parameter
         """
         return self.params[name]
 
@@ -208,21 +277,33 @@ class OptimalPresenter(object):
         self.strategy = strategy
 
     def order(self, egg, method='permute', nperms=2500, strategy=None,
-              distfun='correlation', fingerprint=None):
+              distfun='correlation', fingerprint=None, parallel=None):
         """
         Reorders a list of stimuli to match a fingerprint
 
         Parameters
         ----------
         egg : quail.Egg
-            Data to compute fingerprint
+            The list to reorder (one subject, one list), with features
 
         method : str
-            Method to re-sort list. Can be 'stick' or 'permute' (default: permute)
+            Method to re-sort list (default: permute):
+            'permute' draws `nperms` random orders and keeps the one whose
+            fingerprint is closest to (stabilize) or farthest from
+            (destabilize) the target;
+            'stick' builds a single order item by item, sampling a feature in
+            proportion to the fingerprint and then a next item that is similar
+            on that feature;
+            'best_stick' builds `nperms` 'stick' orders and keeps the closest
+            (or farthest);
+            'best_choice' builds `nperms` orders item by item, sampling each
+            next item according to the fingerprint it would give, and keeps
+            the closest (or farthest);
+            'random' shuffles.
 
         nperms : int
-            Number of permutations to use. Only used if method='permute'. (default:
-            2500)
+            Number of candidate orders. Used by the 'permute', 'best_stick'
+            and 'best_choice' methods. (default: 2500)
 
         strategy : str or None
             The strategy to use to reorder the list.  This can be 'stabilize',
@@ -230,16 +311,24 @@ class OptimalPresenter(object):
             will be used. (default: None)
 
         distfun : str or function
-            The distance function to reorder the list fingerprint to the target
-            fingerprint.  Can be any distance function supported by
+            The distance function to compare each candidate's fingerprint to
+            the target fingerprint.  Can be any distance function supported by
             scipy.spatial.distance.cdist. For more info, see:
             https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.distance.cdist.html
-            (default: euclidean)
+            (default: correlation)
 
         fingerprint : quail.Fingerprint or np.array
             Fingerprint (or just the state of a fingerprint) to reorder by. If
             None, the list will be reordered according to the fingerprint
             attached to the presenter object.
+
+        parallel : bool or None
+            Whether to compute the candidate orders of the 'best_stick' and
+            'best_choice' methods in parallel processes. If None (default),
+            they are computed in parallel only when `nperms` is at least 1000.
+            The result does not depend on this setting: for a given state of
+            numpy's global random number generator (np.random.seed) the same
+            order is returned either way.
 
         Returns
         ----------
@@ -247,392 +336,309 @@ class OptimalPresenter(object):
             Egg re-sorted to match fingerprint
         """
 
-        def order_perm(self, egg, dist_dict, strategy, nperm, distperm,
-                       fingerprint):
-            """
-            This function re-sorts a list by computing permutations of a given
-            list and choosing the one that maximizes/minimizes variance.
-            """
-
-            # parse egg
-            pres, rec, features, dist_funcs = parse_egg(egg)
-
-            # length of list
-            pres_len = len(pres)
-
-            weights = []
-            orders = []
-            for i in range(nperms):
-                x = rand_perm(pres, features, dist_dict, dist_funcs)
-                weights.append(x[0])
-                orders.append(x[1])
-            weights = np.array(weights)
-            orders = np.array(orders)
-
-            # find the closest (or farthest)
-            if strategy=='stabilize':
-                closest = orders[np.nanargmin(cdist(np.array(fingerprint, ndmin=2), weights, distperm)),:].astype(int).tolist()
-            elif strategy=='destabilize':
-                closest = orders[np.nanargmax(cdist(np.array(fingerprint, ndmin=2), weights, distperm)),:].astype(int).tolist()
-
-            # return a re-sorted egg
-            return Egg(pres=[list(pres[closest])], rec=[list(pres[closest])], features=[list(features[closest])])
-
-        def order_best_stick(self, egg, dist_dict, strategy, nperms, distfun,
-                             fingerprint):
-
-            # parse egg
-            pres, rec, features, dist_funcs = parse_egg(egg)
-
-            results = Parallel(n_jobs=multiprocessing.cpu_count())(
-            delayed(stick_perm)(self, egg, dist_dict, strategy) for i in range(nperms))
-
-            weights = np.array([x[0] for x in results])
-            orders = np.array([x[1] for x in results])
-
-            # find the closest (or farthest)
-            if strategy=='stabilize':
-                closest = orders[np.nanargmin(cdist(np.array(fingerprint, ndmin=2), weights, distfun)),:].astype(int).tolist()
-            elif strategy=='destabilize':
-                closest = orders[np.nanargmax(cdist(np.array(fingerprint, ndmin=2), weights, distfun)),:].astype(int).tolist()
-
-            # return a re-sorted egg
-            return Egg(pres=[list(pres[closest])], rec=[list(pres[closest])], features=[list(features[closest])], dist_funcs=dist_funcs)
-
-        def order_best_choice(self, egg, dist_dict, nperms, distfun,
-                              fingerprint):
-
-            # get strategy
-            strategy = self.strategy
-
-            # parse egg
-            pres, rec, features, dist_funcs = parse_egg(egg)
-
-            results = Parallel(n_jobs=multiprocessing.cpu_count())(
-            delayed(choice_perm)(self, egg, dist_dict) for i in range(nperms))
-
-            weights = np.array([x[0] for x in results])
-            orders = np.array([x[1] for x in results])
-
-            # find the closest (or farthest)
-            if strategy=='stabilize':
-                closest = orders[np.nanargmin(cdist(np.array(fingerprint, ndmin=2), weights, distfun)),:].astype(int).tolist()
-            elif strategy=='destabilize':
-                closest = orders[np.nanargmax(cdist(np.array(fingerprint, ndmin=2), weights, distfun)),:].astype(int).tolist()
-
-            # return a re-sorted egg
-            return Egg(pres=[list(pres[closest])], rec=[list(pres[closest])], features=[list(features[closest])], dist_funcs=dist_funcs)
-
         # if strategy is not set explicitly, default to the class strategy
         if strategy is None:
             strategy = self.strategy
 
-        dist_dict = compute_distances_dict(egg)
-
-        if fingerprint is None:
-            fingerprint = self.get_params('fingerprint').state
-        elif isinstance(fingerprint, Fingerprint):
-            fingerprint = fingerprint.state
-        else:
-            print('using custom fingerprint')
+        if method not in ORDER_METHODS:
+            raise ValueError('Unknown method: ' + repr(method) +
+                             '. method must be one of: ' +
+                             ', '.join(ORDER_METHODS))
+        if strategy not in ORDER_STRATEGIES:
+            raise ValueError('Unknown strategy: ' + repr(strategy) +
+                             '. strategy must be one of: ' +
+                             ', '.join(ORDER_STRATEGIES))
 
         if (strategy=='random') or (method=='random'):
             return shuffle_egg(egg)
-        elif method=='permute':
-            return order_perm(self, egg, dist_dict, strategy, nperms, distfun,
-                              fingerprint) #
-        elif method=='stick':
-            return order_stick(self, egg, dist_dict, strategy, fingerprint) #
-        elif method=='best_stick':
-            return order_best_stick(self, egg, dist_dict, strategy, nperms,
-                                    distfun, fingerprint) #
-        elif method=='best_choice':
-            return order_best_choice(self, egg, dist_dict, nperms,
-                                     fingerprint) #
 
-def order_stick(presenter, egg, dist_dict, strategy, fingerprint):
+        # the target fingerprint and the names of its features
+        if fingerprint is None:
+            fingerprint = self.get_params('fingerprint')
+        if isinstance(fingerprint, Fingerprint):
+            fp_features = fingerprint.features
+            fingerprint = fingerprint.state
+        else:
+            fp_features = self.get_params('fingerprint').features
+
+        if fingerprint is None:
+            raise ValueError("No fingerprint to reorder by: pass a fingerprint "
+                             "to order(), or create the presenter with an "
+                             "initialized quail.Fingerprint, to use the '" +
+                             strategy + "' strategy.")
+        fingerprint = np.asarray(fingerprint, dtype=float).ravel()
+
+        features = _resolve_features(egg, fp_features)
+        if len(fingerprint) != len(features):
+            raise ValueError('The fingerprint has ' + str(len(fingerprint)) +
+                             ' values, but there are ' + str(len(features)) +
+                             ' features: ' + str(features))
+
+        dist_dict = compute_distances_dict(egg)
+
+        if method=='stick':
+            return order_stick(self, egg, dist_dict, strategy, fingerprint,
+                               features=features)
+
+        # one seed per candidate order, drawn from numpy's global generator,
+        # so that results are reproducible and do not depend on `parallel`
+        seeds = np.random.randint(0, 2**31 - 1, size=nperms)
+
+        pres, rec, feature_dicts, dist_funcs = parse_egg(egg)
+
+        if method=='permute':
+            results = [rand_perm(pres, feature_dicts, dist_dict, dist_funcs,
+                                 features=features, seed=seed)
+                       for seed in seeds]
+        elif method=='best_stick':
+            results = _run_perms(stick_perm, seeds, parallel, self, egg,
+                                 dist_dict, strategy, fingerprint, features)
+        elif method=='best_choice':
+            results = _run_perms(choice_perm, seeds, parallel, self, egg,
+                                 dist_dict, fingerprint, features)
+
+        weights = np.array([x[0] for x in results], dtype=float)
+        orders = np.array([x[1] for x in results])
+
+        # find the closest (or farthest)
+        dists = cdist(np.array(fingerprint, ndmin=2), weights, distfun)
+        if np.all(np.isnan(dists)):
+            raise ValueError("Could not compare any candidate order to the "
+                             "fingerprint using distfun=" + repr(distfun))
+        if strategy=='stabilize':
+            closest = orders[np.nanargmin(dists),:].astype(int).tolist()
+        elif strategy=='destabilize':
+            closest = orders[np.nanargmax(dists),:].astype(int).tolist()
+
+        # return a re-sorted egg
+        return Egg(pres=[list(pres[closest])], rec=[list(pres[closest])],
+                   features=[list(feature_dicts[closest])],
+                   dist_funcs=dist_funcs)
+
+def _use_parallel(parallel, nperms):
+    """Whether to compute `nperms` candidate orders in parallel processes"""
+    if parallel is None:
+        return nperms >= PARALLEL_MIN_PERMS
+    return bool(parallel)
+
+def _run_perms(func, seeds, parallel, *args):
+    """Calls func(*args, seed) for each seed, serially or in parallel"""
+    if _use_parallel(parallel, len(seeds)):
+        return Parallel(n_jobs=multiprocessing.cpu_count())(
+            delayed(func)(*args, seed) for seed in seeds)
+    return [func(*args, seed) for seed in seeds]
+
+def _resolve_features(egg, fp_features):
+    """
+    Names of the features the fingerprint's values refer to: those of the
+    fingerprint if it has them, otherwise those of the egg (in order)
+    """
+    pres, rec, feature_dicts, dist_funcs = parse_egg(egg)
+    egg_features = [f for f in feature_dicts[0] if f != 'item']
+    if fp_features is None:
+        return egg_features
+    fp_features = list(fp_features)
+    missing = [f for f in fp_features if f not in egg_features]
+    if missing:
+        warnings.warn('The fingerprint features ' + str(missing) + ' are not '
+                      'features of the egg ' + str(egg_features) + '. Using '
+                      'the features of the egg, in order, instead.')
+        return egg_features
+    return fp_features
+
+def _sample(rng, counts):
+    """
+    Samples an index with probability proportional to counts (a 'stick' where
+    index i takes up counts[i] units). Falls back to a uniform choice if the
+    stick is empty.
+    """
+    counts = np.nan_to_num(np.asarray(counts, dtype=float), nan=0.0,
+                           posinf=0.0, neginf=0.0)
+    counts = np.floor(np.clip(counts, 0, None))
+    total = counts.sum()
+    if total <= 0:
+        return int(rng.choice(len(counts)))
+    return int(rng.choice(len(counts), p=counts / total))
+
+def order_stick(presenter, egg, dist_dict, strategy, fingerprint,
+                features=None, rng=None):
     """
     Reorders a list according to strategy
     """
 
-    def compute_feature_stick(features, weights, alpha):
-        '''create a 'stick' of feature weights'''
-
-        feature_stick = []
-        for f, w in zip(features, weights):
-            feature_stick+=[f]*int(np.power(w,alpha)*100)
-
-        return feature_stick
-
-    def reorder_list(egg, feature_stick, dist_dict, tau):
-        # parse egg
-        pres, rec, features, dist_funcs = parse_egg(egg)
-
-        # turn pres and features into np arrays
-        pres_arr = np.array(pres)
-        features_arr = np.array(features)
-
-        # starting with a random word
-        reordered_list = []
-        reordered_features = []
-
-        # start with a random choice
-        idx = np.random.choice(len(pres), 1)[0]
-
-        # original inds
-        inds = list(range(len(pres)))
-
-        # keep track of the indices
-        inds_used = [idx]
-
-        # get the word
-        current_word = pres[idx]
-
-        # get the features dict
-        current_features = features[idx]
-
-        # append that word to the reordered list
-        reordered_list.append(current_word)
-
-        # append the features to the reordered list
-        reordered_features.append(current_features)
-
-        # loop over the word list
-        for i in range(len(pres)-1):
-
-            # sample from the stick
-            feature_sample = feature_stick[np.random.choice(len(feature_stick), 1)[0]]
-
-            # indices left
-            inds_left = [ind for ind in inds if ind not in inds_used]
-
-            # make a copy of the words filtering out the already used ones
-            words_left = pres[inds_left]
-
-            # get word distances for the word
-            dists_left = np.array([dist_dict[current_word][word][feature_sample] for word in words_left])
-
-            # features left
-            features_left = features[inds_left]
-
-            # normalize distances
-            dists_left_max = np.max(dists_left)
-            if dists_left_max>0:
-                dists_left_norm = dists_left/np.max(dists_left)
-            else:
-                dists_left_norm = dists_left
-
-            # get the min
-            dists_left_min = np.min(-dists_left_norm)
-
-            # invert the word distances to turn distance->similarity
-            dists_left_inv = - dists_left_norm - dists_left_min + .01
-
-            # create a word stick
-            words_stick = []
-            for word, dist in zip(words_left, dists_left_inv):
-                words_stick+=[word]*int(np.power(dist,tau)*100)
-
-            next_word = np.random.choice(words_stick)
-
-            next_word_idx = np.where(pres==next_word)[0]
-
-            inds_used.append(next_word_idx)
-
-            reordered_list.append(next_word)
-            reordered_features.append(features[next_word_idx][0])
-
-        return Egg(pres=[reordered_list], rec=[reordered_list], features=[[reordered_features]], dist_funcs=dist_funcs)
+    if rng is None:
+        rng = np.random
 
     # parse egg
-    pres, rec, features, dist_funcs = parse_egg(egg)
+    pres, rec, feature_dicts, dist_funcs = parse_egg(egg)
 
     # get params needed for list reordering
-    features = presenter.get_params('fingerprint').get_features()
+    if features is None:
+        features = presenter.get_params('fingerprint').get_features()
     alpha = presenter.get_params('alpha')
     tau = presenter.get_params('tau')
-    weights = fingerprint
+    weights = np.asarray(fingerprint, dtype=float).ravel()
 
     # invert the weights if strategy is destabilize
     if strategy=='destabilize':
         weights = 1 - weights
 
-    # compute feature stick
-    feature_stick = compute_feature_stick(features, weights, alpha)
+    # a 'stick' of feature weights
+    feature_stick = np.power(weights, alpha) * 100
 
-    # reorder list
-    return reorder_list(egg, feature_stick, dist_dict, tau)
+    # start with a random item
+    idx = int(rng.choice(len(pres), 1)[0])
+    inds_used = [idx]
 
-def order_choice(presenter, egg, dist_dict, fingerprint):
+    # loop over the rest of the list
+    for i in range(len(pres)-1):
 
-    # get strategy
-    strategy = presenter.strategy
+        current_word = pres[inds_used[-1]]
+
+        # sample a feature from the stick
+        feature_sample = features[_sample(rng, feature_stick)]
+
+        # indices left
+        inds_left = [ind for ind in range(len(pres)) if ind not in inds_used]
+
+        # distances from the current item to the remaining ones
+        dists_left = np.array([float(np.squeeze(dist_dict[current_word][pres[ind]][feature_sample]))
+                               for ind in inds_left])
+
+        # normalize distances
+        dists_left_max = np.max(dists_left)
+        if dists_left_max>0:
+            dists_left_norm = dists_left/dists_left_max
+        else:
+            dists_left_norm = dists_left
+
+        # invert the distances to turn distance->similarity
+        dists_left_inv = - dists_left_norm - np.min(-dists_left_norm) + .01
+
+        # sample the next item from a 'stick' of similarities
+        pick = _sample(rng, np.power(dists_left_inv, tau) * 100)
+        inds_used.append(inds_left[pick])
+
+    return Egg(pres=[list(pres[inds_used])], rec=[list(pres[inds_used])],
+               features=[list(feature_dicts[inds_used])],
+               dist_funcs=dist_funcs)
+
+def order_choice(presenter, egg, dist_dict, fingerprint, features=None,
+                 rng=None):
+    """
+    Reorders a list by iteratively sampling the next item according to the
+    distance between the target fingerprint and the fingerprint of the list
+    so far with that item added
+    """
+
+    if rng is None:
+        rng = np.random
 
     # get tau
     tau = presenter.get_params('tau')
 
-    # get number of features
-    nfeats = len(presenter.get_params('fingerprint').features)
-
     # parse egg
-    pres, rec, features, dist_funcs = parse_egg(egg)
+    pres, rec, feature_dicts, dist_funcs = parse_egg(egg)
 
-    # start with a random word
-    idx = np.random.choice(len(pres), 1)[0]
+    if features is None:
+        features = presenter.get_params('fingerprint').features
 
-    # original inds
-    inds = list(range(len(pres)))
+    target = np.array(fingerprint, dtype=float, ndmin=2)
 
-    # keep track of the indices
+    # start with a random item
+    idx = int(rng.choice(len(pres), 1)[0])
     inds_used = [idx]
 
-    # get the word
-    current_word = pres[idx]
-
-    # get the features dict
-    current_features = features[idx]
-
-    # append that word to the reordered list
-    reordered_list = [current_word]
-
-    # append the features to the reordered list
-    reordered_features = [current_features]
-
-    # loop over the word list
+    # loop over the rest of the list
     for i in range(len(pres)-1):
 
         # indices left
-        inds_left = [ind for ind in inds if ind not in inds_used]
+        inds_left = [ind for ind in range(len(pres)) if ind not in inds_used]
 
-        # make a copy of the words filtering out the already used ones
-        words_left = pres[inds_left]
-
-        # features left
-        features_left = features[inds_left]
-
-        # get weights if each word was added
-        idx=0
-        weights = np.zeros((len(words_left), nfeats))
-        for word, feat in zip(words_left, features_left):
-            weights[idx,:]=compute_feature_weights_dict(
+        # get weights if each item was added
+        weights = np.zeros((len(inds_left), len(features)))
+        for row, ind in enumerate(inds_left):
+            candidate = inds_used + [ind]
+            weights[row,:] = compute_feature_weights_dict(
                 list(pres),
-                reordered_list+[word],
-                reordered_features+[feat],
-                dist_dict)
-            idx+=1
+                list(pres[candidate]),
+                list(feature_dicts[candidate]),
+                dist_dict,
+                features=features)
 
-        # print(weights)
-        # print(cdist(np.array(fingerprint, ndmin=2), weights, 'euclidean'))
+        # sample the next item from a 'stick' of distances to the target
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            dist = cdist(target, weights, 'correlation').ravel()
+        pick = _sample(rng, dist * tau * 100)
+        inds_used.append(inds_left[pick])
 
-        # pick the closest (or farthest)
-        # if strategy is 'stabilize':
-        # pick = np.argmin(cdist(np.array(fingerprint, ndmin=2), weights, 'euclidean'))
-        stick = []
-        dist = cdist(np.array(fingerprint, ndmin=2), weights, 'correlation').reshape(len(words_left), 1)
-        for idx, val in enumerate(dist):
-            for i in range(int((val*tau)*100)):
-                stick.append(idx)
-        pick = np.random.choice(stick, 1)[0]
-        # elif strategy is 'destabilize':
-        #     pick = np.argmin(cdist(np.array(fingerprint, ndmin=2), weights, 'euclidean'))
+    return Egg(pres=[list(pres[inds_used])], rec=[list(pres[inds_used])],
+               features=[list(feature_dicts[inds_used])],
+               dist_funcs=dist_funcs)
 
-        # get the next word
-        next_word = words_left[pick]
+# function to run 1 perm for the permutation list re-sorting method
+def rand_perm(pres, features_list, dist_dict, dist_funcs, features=None,
+              seed=None):
 
-        # and the idx of the next word
-        next_word_idx = np.where(pres==next_word)[0]
-
-        # append it to the inds already used
-        inds_used.append(next_word_idx)
-
-        # update the list
-        reordered_list.append(next_word)
-        reordered_features.append(features[next_word_idx][0])
-
-    return Egg(pres=[reordered_list], rec=[reordered_list], features=[[reordered_features]], dist_funcs=dist_funcs)
-
-# function to run 1 perm for parallel list re-sorting function
-def rand_perm(pres, features, dist_dict, dist_funcs):
-
-    # seed RNG
-    np.random.seed()
+    rng = np.random.RandomState(seed)
 
     # shuffle inds
-    idx = np.random.permutation(len(pres))
+    idx = rng.permutation(len(pres))
 
     # shuffled pres
     pres_perm = list(pres[idx])
 
     # shuffled features
-    features_perm = list(features[idx])
+    features_perm = list(features_list[idx])
 
     # compute weights
-    weights = compute_feature_weights_dict(pres_perm, pres_perm, features_perm, dist_dict)
+    weights = compute_feature_weights_dict(pres_perm, pres_perm, features_perm,
+                                           dist_dict, features=features)
 
-    # save out the order
-    orders = idx
+    return weights, idx
 
-    return weights, orders
-
-def stick_perm(presenter, egg, dist_dict, strategy):
-    """Computes weights for one reordering using stick-breaking method"""
-
-    # seed RNG
-    np.random.seed()
-
-    # unpack egg
-    egg_pres, egg_rec, egg_features, egg_dist_funcs = parse_egg(egg)
-
-    # reorder
-    regg = order_stick(presenter, egg, dist_dict, strategy)
-
-    # unpack regg
+def _weights_and_order(egg, regg, dist_dict, features):
+    """Fingerprint of a reordered egg, and its order as indices into egg"""
+    egg_pres = list(parse_egg(egg)[0])
     regg_pres, regg_rec, regg_features, regg_dist_funcs = parse_egg(regg)
-
-    # # get the order
     regg_pres = list(regg_pres)
-    egg_pres = list(egg_pres)
+
+    # get the order
     idx = [egg_pres.index(r) for r in regg_pres]
 
     # compute weights
-    weights = compute_feature_weights_dict(list(regg_pres), list(regg_pres), list(regg_features), dist_dict)
+    weights = compute_feature_weights_dict(regg_pres, regg_pres,
+                                           list(regg_features), dist_dict,
+                                           features=features)
+    return weights, idx
 
-    # save out the order
-    orders = idx
+def stick_perm(presenter, egg, dist_dict, strategy, fingerprint,
+               features=None, seed=None):
+    """Computes weights for one reordering using stick-breaking method"""
 
-    return weights, orders
+    rng = np.random.RandomState(seed)
 
-def choice_perm(presenter, egg, dist_dict):
+    # reorder
+    regg = order_stick(presenter, egg, dist_dict, strategy, fingerprint,
+                       features=features, rng=rng)
+
+    return _weights_and_order(egg, regg, dist_dict, features)
+
+def choice_perm(presenter, egg, dist_dict, fingerprint, features=None,
+                seed=None):
     """
     Reorder a list by iteratively selecting words that get closer to the
     target fingerprint
     """
-    # seed RNG
-    np.random.seed()
 
-    strategy = presenter.strategy
-
-    # unpack egg
-    egg_pres, egg_rec, egg_features, egg_dist_funcs = parse_egg(egg)
+    rng = np.random.RandomState(seed)
 
     # reorder
-    regg = order_choice(presenter, egg, dist_dict)
+    regg = order_choice(presenter, egg, dist_dict, fingerprint,
+                        features=features, rng=rng)
 
-    # unpack regg
-    regg_pres, regg_rec, regg_features, regg_dist_funcs = parse_egg(regg)
-
-    # get the order
-    regg_pres = list(regg_pres)
-    egg_pres = list(egg_pres)
-    idx = [egg_pres.index(r) for r in regg_pres]
-
-    # compute weights
-    weights = compute_feature_weights_dict(list(regg_pres), list(regg_pres), list(regg_features), dist_dict)
-
-    # save out the order
-    orders = idx
-
-    return weights, orders
+    return _weights_and_order(egg, regg, dist_dict, features)
 
 def compute_distances_dict(egg):
     """ Creates a nested dict of distances """
@@ -659,7 +665,8 @@ def compute_distances_dict(egg):
 
     return distances
 
-def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict):
+def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict,
+                                 features=None):
     """
     Compute clustering scores along a set of feature dimensions
 
@@ -671,8 +678,11 @@ def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict):
         list of recalled words
     feature_list : list
         list of feature dicts for presented words
-    distances : dict
-        dict of distance matrices for each feature
+    dist_dict : dict
+        nested dict of distances: dist_dict[item1][item2][feature]
+    features : list
+        names of the features to score, in order. If None, every key of the
+        first feature dict (other than 'item') is used.
 
     Returns
     ----------
@@ -682,14 +692,15 @@ def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict):
 
     # initialize the weights object for just this list
     weights = {}
-    
-    # Filter features to those present in both pres_list features and supported by logic
-    valid_features = []
-    if len(feature_list) > 0:
-        for f in feature_list[0]:
-            # heuristic: check if f indicates a feature key we care about
-            if f != 'item':
-                 valid_features.append(f)
+
+    if features is not None:
+        valid_features = list(features)
+    else:
+        valid_features = []
+        if len(feature_list) > 0:
+            for f in feature_list[0]:
+                if f != 'item':
+                     valid_features.append(f)
 
     for feature in valid_features:
         weights[feature] = []
@@ -703,7 +714,6 @@ def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict):
 
     # initialize past word list
     past_words = []
-    past_idxs = []
 
     # loop over words
     for i in range(len(rec_list)-1):
@@ -720,13 +730,10 @@ def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict):
             # for each feature
             for feature in valid_features:
 
-                # get the distance vector for the current word
-                # dists = [dist_dict[c][j][feature] for j in dist_dict[c]]
                 # distance between current and next word
                 c_dist = dist_dict[c][n][feature]
 
                 # filter dists removing the words that have already been recalled
-                # dists_filt = np.array([dist for idx, dist in enumerate(dists) if idx not in past_idxs])
                 dists_filt = [dist_dict[c][j][feature] for j in dist_dict[c] if j not in past_words]
 
                 # get indices
@@ -736,7 +743,6 @@ def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict):
                 weights[feature].append(avg_rank / len(dists_filt))
 
             # keep track of what has been recalled already
-            past_idxs.append(pres_list.index(c))
             past_words.append(c)
 
     # average over the cluster scores for a particular dimension

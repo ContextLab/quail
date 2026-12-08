@@ -1,12 +1,9 @@
 #!/usr/bin/env python
-import pickle
 import time
 import joblib
-import inspect
 import warnings
 import pandas as pd
 import numpy as np
-from .analysis.recmat import recall_matrix
 from .analysis.analysis import analyze
 from .plot import plot
 from .helpers import list2pd, default_dist_funcs, crack_egg, fill_missing, merge_pres_feats, df2list
@@ -91,7 +88,7 @@ class Egg(object):
         A multi-index Pandas DataFrame representing the stimuli presented. The
         rows of the dataframe created represent distinct presentation blocks and
         the columns represent stimuli presented within a block. Each cell of the
-        dataframe is a dictionary where the 'stimulus' key is a text label of
+        dataframe is a dictionary where the 'item' key is a text label of
         the stimulus and any other text keys are features of the presented
         stimulus. The dataframe index will be a multi-index, where the first
         level represents the subject number and the second level represents the
@@ -100,9 +97,9 @@ class Egg(object):
     rec : Pandas.DataFrame
         A multi-index Pandas DataFrame representing the stimuli recalled. The
         rows of the dataframe created represent distinct presentation blocks and
-        the columns represent stimuli presented within a block. Each cell of the
-        dataframe is a dictionary where the 'stimulus' key is a text label of
-        the stimulus and any other text keys are features of the presented
+        the columns represent recall positions within a block. Each cell of the
+        dataframe is a dictionary where the 'item' key is a text label of
+        the stimulus and any other text keys are features of the recalled
         stimulus. The dataframe index will be a multi-index, where the first
         level represents the subject number and the second level represents the
         list (or presentation block) number.
@@ -114,7 +111,7 @@ class Egg(object):
         Number of lists per subject
 
     list_length : int
-        Number of words in the lists
+        Number of stimuli in the lists
 
     date_created : time
         A timestamp when the egg was created
@@ -283,7 +280,7 @@ class Egg(object):
         """
         print('Number of subjects: ' + str(self.n_subjects))
         print('Number of lists per subject: ' + str(self.n_lists))
-        print('Number of words per list: ' + str(self.list_length))
+        print('Number of stimuli per list: ' + str(self.list_length))
         print('Date created: ' + str(self.date_created))
         print('Meta data: ' + str(self.meta))
 
@@ -330,20 +327,21 @@ class Egg(object):
 
     def crack(self, subjects=None, lists=None):
         """
-        Wraps crack_egg function to take an egg and returns a subset of the subjects
+        Wraps crack_egg function to take an egg and returns a subset of the
+        subjects and/or lists
 
         Parameters
         ----------
         subjects : list
-            List of subject idxs
+            List of subject idxs (default: all subjects)
 
         lists : list
-            List of lists idxs
+            List of lists idxs (default: all lists)
 
         Returns
         ----------
         new_egg : Egg data object
-            A mega egg comprised of the input eggs stacked together
+            A new egg holding only the requested subset of subjects and lists
         """
         return crack_egg(self, subjects, lists)
 

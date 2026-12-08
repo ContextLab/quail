@@ -1,27 +1,38 @@
 import json
 import re
 import csv
-import pickle
 import os
+import warnings
 import pandas as pd
 import numpy as np
 import joblib
 from .egg import Egg, FriedEgg
-from .helpers import parse_egg, stack_eggs
+from .helpers import stack_eggs
 
 try:
     from sqlalchemy import create_engine, MetaData, Table
-except:
-    pass
+    HAS_SQLALCHEMY = True
+except ImportError:
+    HAS_SQLALCHEMY = False
+
+# datasets bundled with quail (see load_example_data)
+EXAMPLE_DATASETS = ['automatic', 'manual', 'naturalistic', 'cmr', 'murd62', 'frfr']
+
+# first bytes of an HDF5 file, the format of eggs saved by quail 0.2.x
+_HDF5_SIGNATURE = b'\x89HDF\r\n\x1a\n'
 
 def load(filepath, update=True):
     """
-    Loads eggs, fried eggs ands example data
+    Loads eggs, fried eggs and example data
 
     Parameters
     ----------
     filepath : str
-        Location of file
+        Location of an egg ('.egg') or fried egg ('.fegg') file, with or
+        without the file extension, or the name of a dataset bundled with
+        quail: 'automatic' (or 'example'), 'manual', 'naturalistic', 'cmr',
+        'murd62' or 'frfr' (see quail.load_example_data for a description of
+        each).
 
     update : bool
         If true, updates egg to latest format
@@ -33,90 +44,275 @@ def load(filepath, update=True):
 
     """
 
-    if filepath == 'automatic' or filepath == 'example':
-        fpath = os.path.dirname(os.path.abspath(__file__)) + '/data/automatic.egg'
-        return load_egg(fpath)
-    elif filepath == 'manual':
-        fpath = os.path.dirname(os.path.abspath(__file__)) + '/data/manual.egg'
-        return load_egg(fpath, update=False)
-    elif filepath == 'naturalistic':
-        fpath = os.path.dirname(os.path.abspath(__file__)) + '/data/naturalistic.egg'
-    elif filepath.split('.')[-1]=='egg':
+    filepath = os.fspath(filepath)
+
+    if filepath == 'example':
+        return load_example_data('automatic')
+    elif filepath in EXAMPLE_DATASETS:
+        return load_example_data(filepath)
+    elif filepath.endswith('.egg'):
         return load_egg(filepath, update=update)
-    elif filepath.split('.')[-1]=='fegg':
-        return load_fegg(filepath, update=False)
+    elif filepath.endswith('.fegg'):
+        return load_fegg(filepath)
+    elif os.path.isfile(filepath + '.egg'):
+        return load_egg(filepath + '.egg', update=update)
+    elif os.path.isfile(filepath + '.fegg'):
+        return load_fegg(filepath + '.fegg')
     else:
-        raise ValueError('Could not load file.')
+        raise ValueError("Could not load " + repr(filepath) + ": expected an "
+                         "'.egg' or '.fegg' file, or one of the example "
+                         "datasets: 'example', " +
+                         ", ".join(repr(d) for d in EXAMPLE_DATASETS))
+
+def _read_saved(filepath, extension, kind):
+    """
+    Reads the object saved in an egg or fried egg file
+
+    Raises FileNotFoundError if there is no such file (with or without the
+    extension) and ValueError if the file cannot be read.
+    """
+    filepath = os.fspath(filepath)
+    if not os.path.isfile(filepath) and os.path.isfile(filepath + extension):
+        filepath += extension
+    if not os.path.isfile(filepath):
+        raise FileNotFoundError("No such file: " + repr(filepath))
+
+    with open(filepath, 'rb') as f:
+        signature = f.read(len(_HDF5_SIGNATURE))
+    if signature == _HDF5_SIGNATURE:
+        raise ValueError(repr(filepath) + " is not a quail " + kind + " that "
+                         "this version of quail can read: it is an HDF5 file "
+                         "(the format written by quail 0.2.x).")
+    # egg files are joblib (pickle) files, the format Egg.save writes: like
+    # any pickle, they should only be loaded from a trusted source
+    try:
+        return filepath, joblib.load(filepath)
+    except Exception as e:
+        raise ValueError(repr(filepath) + " is not a quail " + kind +
+                         " (it could not be read: " + type(e).__name__ + ": " +
+                         str(e) + ")") from e
+
+def _read_egg(filepath):
+    """Reads an Egg from a file written by Egg.save (or an Egg pickled whole)"""
+    filepath, saved = _read_saved(filepath, '.egg', 'egg')
+    if isinstance(saved, Egg):
+        return saved
+    if isinstance(saved, dict) and 'pres' in saved and 'rec' in saved:
+        try:
+            return Egg(**saved)
+        except TypeError as e:
+            raise ValueError(repr(filepath) + " is not a quail egg: " + str(e)) from e
+    raise ValueError(repr(filepath) + " is not a quail egg (it holds " +
+                     _describe(saved) + "; an egg file holds a dictionary "
+                     "with 'pres' and 'rec')")
+
+def _describe(saved):
+    if isinstance(saved, dict):
+        return "a dictionary with the keys " + str(sorted(str(k) for k in saved))
+    return "a " + type(saved).__name__
 
 def load_fegg(filepath, update=True):
     """
-    Loads pickled egg
+    Loads a fried egg (analysis results) saved with FriedEgg.save
 
     Parameters
     ----------
     filepath : str
-        Location of pickled egg
+        Location of the fried egg file. The '.fegg' extension can be left
+        out.
 
     update : bool
-        If true, updates egg to latest format
+        Has no effect: there is only one fried egg format. Kept so that
+        existing calls keep working.
 
     Returns
     ----------
-    egg : Egg data object
-        A loaded unpickled egg
+    fegg : quail.FriedEgg
+        The loaded fried egg
 
     """
-    try:
-        egg = FriedEgg(**joblib.load(filepath))
-    except ValueError as e:
-        print(e)
-        # if error, try loading old format
-        with open(filepath, 'rb') as f:
-            egg = pickle.load(f)
-
-    if update:
-        return egg.crack()
-    else:
-        return egg
+    filepath, saved = _read_saved(filepath, '.fegg', 'fried egg')
+    if isinstance(saved, FriedEgg):
+        return saved
+    if isinstance(saved, dict) and 'data' in saved and 'analysis' in saved:
+        try:
+            return FriedEgg(**saved)
+        except TypeError as e:
+            raise ValueError(repr(filepath) + " is not a quail fried egg: " + str(e)) from e
+    raise ValueError(repr(filepath) + " is not a quail fried egg (it holds " +
+                     _describe(saved) + "; a fried egg file holds a "
+                     "dictionary with 'data' and 'analysis')")
 
 def load_egg(filepath, update=True):
     """
-    Loads pickled egg
+    Loads an egg saved with Egg.save
 
     Parameters
     ----------
     filepath : str
-        Location of pickled egg
+        Location of the egg file. The '.egg' extension can be left out.
 
     update : bool
-        If true, updates egg to latest format
+        If true, updates egg to latest format (the egg is rebuilt from its
+        presented and recalled items; its meta data are kept)
 
     Returns
     ----------
-    egg : Egg data object
-        A loaded unpickled egg
+    egg : quail.Egg
+        The loaded egg
+
+    Raises
+    ----------
+    FileNotFoundError
+        If the file does not exist
+    ValueError
+        If the file is not a quail egg
 
     """
-    try:
-        egg = Egg(**joblib.load(filepath))
-    except:
-        # if error, try loading old format
-        with open(filepath, 'rb') as f:
-            egg = pickle.load(f)
+    egg = _read_egg(filepath)
 
     if update:
-        if egg.meta:
-            old_meta = egg.meta
-            egg.crack()
-            egg.meta = old_meta
-            return egg
-        else:
-            return egg.crack()
-    else:
-        return egg
+        meta = getattr(egg, 'meta', None)
+        egg = egg.crack()
+        if meta:
+            egg.meta = meta
+
+    return egg
+
+def _df_map(df, func):
+    """Applies func to every cell of a DataFrame (pandas >= 2.1 or older)"""
+    if hasattr(df, 'map'):
+        return df.map(func)
+    return df.applymap(func)
+
+def _db2df(db, filter_func=None):
+    '''
+    Loads a psiTurk db file and converts it to a dataframe
+
+    Parameters
+    ----------
+    db : str
+        Path to a SQLite database with a `turkdemo` table: one row per
+        participant, whose first column identifies the participant, whose
+        `datastring` column holds the participant's data as JSON and whose
+        `codeversion` column holds the version of the experiment.
+
+    filter_func : list of functions
+        Each is called with the dataframe and returns a filtered dataframe.
+
+    Returns
+    ----------
+    data_frame : pandas.DataFrame
+        One row per recorded trial, with one column per field of the trial
+        data plus `uniqueid` and `exp_version`.
+    '''
+    if not HAS_SQLALCHEMY:
+        raise ImportError("sqlalchemy is needed to read psiTurk databases: "
+                          "pip install sqlalchemy")
+    if not os.path.isfile(db):
+        raise FileNotFoundError("No such database file: " + repr(db))
+
+    db_url = "sqlite:///" + db
+    table_name = 'turkdemo'
+    data_column_name = 'datastring'
+    version_column_name = 'codeversion'
+
+    # read the participants table
+    engine = create_engine(db_url)
+    try:
+        metadata = MetaData()
+        table = Table(table_name, metadata, autoload_with=engine)
+        with engine.connect() as connection:
+            rows = connection.execute(table.select()).all()
+    finally:
+        engine.dispose()
+
+    # participant id (first column) -> version of the experiment
+    version_dict = {row[0]: row._mapping[version_column_name] for row in rows}
+
+    # parse each participant's datastring as json object
+    # and take the 'data' sub-object
+    data = [json.loads(row._mapping[data_column_name])['data'] for row in rows
+            if row._mapping[data_column_name] is not None]
+
+    # insert uniqueid field into trialdata in case it wasn't added
+    # in experiment:
+    for part in data:
+        for record in part:
+            if type(record['trialdata']) is list:
+                record['trialdata'] = {record['trialdata'][0]:record['trialdata'][1]}
+            record['trialdata']['uniqueid'] = record['uniqueid']
+
+    # flatten nested list so we just have a list of the trialdata recorded
+    # each time psiturk.recordTrialData(trialdata) was called.
+    def isNotNumber(s):
+        try:
+            float(s)
+            return False
+        except ValueError:
+            return True
+
+    data = [record['trialdata'] for part in data for record in part]
+
+    # filter out fields that we dont want using isNotNumber function
+    filtered_data = [{k:v for (k,v) in list(part.items()) if isNotNumber(k)} for part in data]
+
+    # Put all subjects' trial data into a dataframe object from the
+    # 'pandas' python library: one option among many for analysis
+    data_frame = pd.DataFrame(filtered_data)
+
+    if len(data_frame):
+        data_frame['exp_version'] = [version_dict[sub] for sub in data_frame['uniqueid']]
+
+    if filter_func:
+        for filt in filter_func:
+            data_frame = filt(data_frame)
+    return data_frame
+
+def _load_recall_data(recpath, subid, n_lists=16):
+    '''
+    Loads one subject's transcribed recalls: a list of words for each list
+
+    The transcript of list i is the text file recpath + subid + '/' + subid +
+    '-' + str(i) + '.wav.txt' or, failing that, recpath + subid + '-' + str(i)
+    + '.wav.txt'. A file with one field per row is read as one word per row.
+    If a row has several comma-separated fields, the fields of that row are
+    taken as the words of the list and the rest of the file is not read.
+    Surrounding quotes and whitespace are removed from each word. A list with
+    no transcript file gets an empty list of recalls and a warning.
+    '''
+    recalledWords = []
+    for i in range(n_lists):
+        name = subid + '-' + str(i) + '.wav.txt'
+        candidates = [recpath + subid + '/' + name, recpath + name]
+        path = next((c for c in candidates if os.path.isfile(c)), None)
+        if path is None:
+            warnings.warn('No transcript found for list ' + str(i) + ' of ' +
+                          str(subid) + ' (looked for ' + ' and '.join(candidates) +
+                          '). Using an empty list of recalls.')
+            recalledWords.append([])
+            continue
+
+        words = []
+        with open(path, 'r', newline='') as f:
+            for row in csv.reader(f, delimiter=',', quotechar='|'):
+                row = [_clean_word(field) for field in row]
+                if len(row) > 1:
+                    words = row
+                    break
+                words.extend(row)
+        recalledWords.append([word for word in words if word != ''])
+    return recalledWords
+
+def _clean_word(word):
+    """Removes surrounding whitespace and quotes from a transcribed word"""
+    word = word.strip()
+    while len(word) > 1 and word[0] == word[-1] and word[0] in '"\'':
+        word = word[1:-1].strip()
+    return word
 
 def loadEL(dbpath=None, recpath=None, remove_subs=None, wordpool=None, groupby=None, experiments=None,
-    filters=None): # pragma: no cover
+    filters=None):
     '''
     Function that loads sql files generated by autoFR Experiment
     '''
@@ -130,89 +326,7 @@ def loadEL(dbpath=None, recpath=None, remove_subs=None, wordpool=None, groupby=N
     # subfunctions #############################################################
 
     def db2df(db, filter_func=None):
-        '''
-        Loads db file and converts to dataframe
-        '''
-        db_url = "sqlite:///" + db
-        table_name = 'turkdemo'
-        data_column_name = 'datastring'
-
-        # boilerplace sqlalchemy setup
-        engine = create_engine(db_url)
-        metadata = MetaData()
-        metadata.bind = engine
-        table = Table(table_name, metadata, autoload=True)
-
-        # make a query and loop through
-        s = table.select()
-        rows = s.execute()
-
-        data = []
-        for row in rows:
-            data.append(row[data_column_name])
-
-        # parse each participant's datastring as json object
-        # and take the 'data' sub-object
-        data = [json.loads(part)['data'] for part in data if part is not None]
-
-        # remove duplicate subject data for debugXG82XV:debug7XPXQA
-        # data[110] = data[110][348:]
-
-        # insert uniqueid field into trialdata in case it wasn't added
-        # in experiment:
-        for part in data:
-            for record in part:
-        #         print(record)
-                if type(record['trialdata']) is list:
-
-                    record['trialdata'] = {record['trialdata'][0]:record['trialdata'][1]}
-                record['trialdata']['uniqueid'] = record['uniqueid']
-
-        # flatten nested list so we just have a list of the trialdata recorded
-        # each time psiturk.recordTrialData(trialdata) was called.
-        def isNotNumber(s):
-            try:
-                float(s)
-                return False
-            except ValueError:
-                return True
-
-        data = [record['trialdata'] for part in data for record in part]
-
-        # filter out fields that we dont want using isNotNumber function
-        filtered_data = [{k:v for (k,v) in list(part.items()) if isNotNumber(k)} for part in data]
-
-        # Put all subjects' trial data into a dataframe object from the
-        # 'pandas' python library: one option among many for analysis
-        data_frame = pd.DataFrame(filtered_data)
-
-        data_column_name = 'codeversion'
-
-        # boilerplace sqlalchemy setup
-        engine = create_engine(db_url)
-        metadata = MetaData()
-        metadata.bind = engine
-        table = Table(table_name, metadata, autoload=True)
-
-        # make a query and loop through
-        s = table.select()
-        rows = s.execute()
-
-        versions = []
-        version_dict = {}
-        for row in rows:
-            version_dict[row[0]]=row[data_column_name]
-
-        version_col = []
-        for idx,sub in enumerate(data_frame['uniqueid'].unique()):
-            for i in range(sum(data_frame['uniqueid']==sub)):
-                version_col.append(version_dict[sub])
-        data_frame['exp_version']=version_col
-
-        if filter_func:
-            for idx,filt in enumerate(filter_func):
-                data_frame = filt(data_frame)
-        return data_frame
+        return _db2df(db, filter_func=filter_func)
 
     # custom filter to clean db file
     def experimenter_filter(data_frame):
@@ -279,13 +393,13 @@ def loadEL(dbpath=None, recpath=None, remove_subs=None, wordpool=None, groupby=N
             try:
                 stimDict.append({
                         'text': str(re.findall('>(.+)<',row['stimulus'])[0]),
-                        'color' : { 'r' : int(re.findall('rgb\((.+)\)',row['stimulus'])[0].split(',')[0]),
-                                   'g' : int(re.findall('rgb\((.+)\)',row['stimulus'])[0].split(',')[1]),
-                                   'b' : int(re.findall('rgb\((.+)\)',row['stimulus'])[0].split(',')[2])
+                        'color' : { 'r' : int(re.findall(r'rgb\((.+)\)',row['stimulus'])[0].split(',')[0]),
+                                   'g' : int(re.findall(r'rgb\((.+)\)',row['stimulus'])[0].split(',')[1]),
+                                   'b' : int(re.findall(r'rgb\((.+)\)',row['stimulus'])[0].split(',')[2])
                                    },
                         'location' : {
-                            'top': float(re.findall('top:(.+)\%;', row['stimulus'])[0]),
-                            'left' : float(re.findall('left:(.+)\%', row['stimulus'])[0])
+                            'top': float(re.findall(r'top:(.+)\%;', row['stimulus'])[0]),
+                            'left' : float(re.findall(r'left:(.+)\%', row['stimulus'])[0])
                             },
                         'category' : wordpool['CATEGORY'].iloc[list(wordpool['WORD'].values).index(str(re.findall('>(.+)<',row['stimulus'])[0]))],
                         'size' : wordpool['SIZE'].iloc[list(wordpool['WORD'].values).index(str(re.findall('>(.+)<',row['stimulus'])[0]))],
@@ -314,35 +428,7 @@ def loadEL(dbpath=None, recpath=None, remove_subs=None, wordpool=None, groupby=N
 
     # this function loads in the recall data into an array of arrays, where each array represents a list of words
     def loadRecallData(subid):
-        recalledWords = []
-        for i in range(0,16):
-            try:
-                f = open(recpath + subid + '/' + subid + '-' + str(i) + '.wav.txt', 'r')
-                spamreader = csv.reader(f, delimiter=',', quotechar='|')
-            except (IOError, OSError) as e:
-                try:
-                    f = open(recpath + subid + '-' + str(i) + '.wav.txt', 'r')
-                    spamreader = csv.reader(f, delimiter=',', quotechar='|')
-                except (IOError, OSError) as e:
-                    print(e)
-            try:
-                words=[]
-                altformat=True
-                for row in spamreader:
-                    if len(row)>1:
-                        recalledWords.append(row)
-                        altformat=False
-                        break
-                    else:
-                        try:
-                            words.append(row[0])
-                        except:
-                            pass
-                if altformat:
-                    recalledWords.append(words)
-            except:
-                print('couldnt process '+ recpath + subid + '/' + subid + '-' + str(i) + '.wav.txt')
-        return recalledWords
+        return _load_recall_data(recpath, subid, n_lists=16)
 
     # this function computes accuracy for a series of lists
     def computeListAcc(stimDict,recalledWords):
@@ -495,7 +581,7 @@ def loadEL(dbpath=None, recpath=None, remove_subs=None, wordpool=None, groupby=N
             stim = e.pres.values.ravel()
             stim_dict = {str(x['item']) : {k:v for k, v in iter(x.items())} for x in stim}
 
-            e.rec = e.rec.applymap(lambda x: checkword(x))
+            e.rec = _df_map(e.rec, checkword)
             temp_eggs.append(e)
 
         edited_egg = stack_eggs(temp_eggs)
@@ -566,31 +652,10 @@ def load_example_data(dataset='automatic'):
         Example data
     """
 
-    # can only be auto or manual
-    assert dataset in ['automatic', 'manual', 'naturalistic', 'cmr', 'murd62', 'frfr'], \
-        "Dataset can only be automatic, manual, naturalistic, cmr, murd62, or frfr"
+    if dataset not in EXAMPLE_DATASETS:
+        raise ValueError("Dataset can only be automatic, manual, naturalistic, "
+                         "cmr, murd62, or frfr (got " + repr(dataset) + ")")
 
-    if dataset == 'cmr':
-        # open cmr egg (Polyn et al. 2009 data)
-        egg = Egg(**joblib.load(os.path.dirname(os.path.abspath(__file__)) + '/data/cmr.egg'))
-    elif dataset == 'murd62':
-        # open murd62 egg (Murdock 1962 data)
-        egg = Egg(**joblib.load(os.path.dirname(os.path.abspath(__file__)) + '/data/murd62.egg'))
-    elif dataset == 'frfr':
-        # open frfr egg (Heusser et al. 2018 feature-rich free recall data)
-        egg = Egg(**joblib.load(os.path.dirname(os.path.abspath(__file__)) + '/data/frfr.egg'))
-    elif dataset == 'naturalistic':
-        # open naturalistic egg
-        egg = Egg(**joblib.load(os.path.dirname(os.path.abspath(__file__)) + '/data/' + dataset + '.egg'))
-    else:
-        # open pickled egg
-        try:
-            with open(os.path.dirname(os.path.abspath(__file__)) + '/data/' + dataset + '.egg', 'rb') as handle:
-                egg = pickle.load(handle)
-        except:
-            f = joblib.load(os.path.dirname(os.path.abspath(__file__)) + '/data/' + dataset + '.egg')
-            egg = Egg(pres=f['pres'], rec=f['rec'], dist_funcs=f['dist_funcs'],
-                      subjgroup=f['subjgroup'], subjname=f['subjname'],
-                      listgroup=f['listgroup'], listname=f['listname'],
-                      date_created=f['date_created'])
-    return egg.crack()
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data',
+                        dataset + '.egg')
+    return _read_egg(path).crack()
