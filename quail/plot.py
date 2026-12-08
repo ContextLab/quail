@@ -1,7 +1,14 @@
+import math
+import re
+import warnings
+
+import numpy as np
 import pandas as pd
 import seaborn as sns
 from .helpers import format2tidy
 import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 
 mpl.rcParams['pdf.fonttype'] = 42
 
@@ -11,25 +18,68 @@ DEFAULT_LABEL_FONTSIZE = 14
 # Colours used when the caller does not pass a palette
 DEFAULT_PALETTE = "viridis"
 
-PLOT_STYLES = ['bar', 'violin', 'swarm']
-PLOT_TYPES = ['list', 'subject', 'split']
-LINE_PLOT_TYPES = ['list', 'subject']
+PLOT_STYLES = ['bar', 'violin', 'swarm', 'kde']
+PLOT_TYPES = ['list', 'subject', 'split', 'grid']
+LINE_PLOT_TYPES = ['list', 'subject', 'grid']
 
 # analyses drawn as lines over positions/lags (the others are drawn with
 # plot_style, and also accept plot_type='split')
 LINE_ANALYSES = ['spc', 'pfr', 'pnr', 'lagcrp']
 
+# number of columns of a plot_type='grid' figure unless ncols is given
+DEFAULT_GRID_COLUMNS = 5
+
+# quail.plot's own keyword arguments (everything else goes to seaborn)
+QUAIL_PLOT_KWARGS = ['subjgroup', 'subjname', 'listgroup', 'listname',
+                     'subjconds', 'listconds', 'plot_type', 'plot_style',
+                     'title', 'legend', 'xlim', 'ylim', 'save_path', 'show',
+                     'ax', 'ncols', 'figsize']
+
+# keywords whose value for ONE plot can already be a list. For a list of
+# FriedEggs these are given one per panel as a list of lists (see plot)
+LIST_VALUED_KWARGS = ['subjgroup', 'listgroup', 'subjconds', 'listconds',
+                      'xlim', 'ylim', 'palette', 'order', 'hue_order',
+                      'color', 'dashes', 'markers', 'sizes', 'size_order',
+                      'style_order', 'hue_norm', 'size_norm', 'bw_adjust',
+                      'clip', 'gridsize']
+
+# keywords that belong to the whole figure and are never given per panel
+FIGURE_KWARGS = ['save_path', 'show', 'ncols', 'figsize']
+
+# the name of the plotted value in the tidy data, and its axis label
+VALUE_COLUMNS = {'accuracy': ('Accuracy', 'Accuracy'),
+                 'temporal': ('Temporal clustering score',
+                              'Temporal clustering score'),
+                 'fingerprint': ('Clustering Score', 'Clustering score'),
+                 'fingerprint_temporal': ('Clustering Score',
+                                          'Clustering score')}
+
+KDE_LINESTYLES = ['-', '--', ':', '-.']
+
+# seaborn functions that take errorbar= (and used to take ci=)
+ERRORBAR_FUNCTIONS = ['lineplot', 'barplot']
+
+_KWARG_ERRORS = ('unexpected keyword argument', 'has no property',
+                 'got multiple values for keyword argument')
+
+
 def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
          listname='List', subjconds=None, listconds=None, plot_type=None,
          plot_style=None, title=None, legend=None, xlim=None, ylim=None,
-         save_path=None, show=True, ax=None, **kwargs):
+         save_path=None, show=True, ax=None, ncols=None, figsize=None,
+         **kwargs):
     """
     General plot function that groups data by subject/list number and performs analysis.
 
     Parameters
     ----------
-    results : quail.FriedEgg
-        Object containing results
+    results : quail.FriedEgg, or a list or nested list of them
+        Object containing results. A list ``[a, b, ...]`` is drawn as one
+        figure with one panel per FriedEgg in a single row. A nested list
+        ``[[a, b], [c, d]]`` (what ``quail.analyze`` returns for several
+        eggs and several analyses) is drawn as a grid with one row of panels
+        per inner list. See "Lists of results" below for how the other
+        arguments are given per panel.
 
     subjgroup : list of strings or ints
         String/int variables indicating how to group over subjects.  Must be
@@ -39,8 +89,9 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         Name of the subject grouping variable
 
     listgroup : list of strings or ints
-        String/int variables indicating how to group over list.  Must be
-        the length of the number of lists
+        Currently has no effect on the plot: the list groups that are
+        plotted are the ones given as ``listgroup`` to ``analyze`` (they are
+        stored in the FriedEgg). Kept so that existing calls keep working.
 
     listname : string
         Name of the list grouping variable
@@ -52,188 +103,431 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         List of list hues (str) to plot
 
     plot_type : string
-        Specifies the type of plot. If list (default), the list groupings (listgroup)
-        will determine the plot grouping. If subject, the subject groupings
-        (subjgroup) will determine the plot grouping. If split (accuracy,
-        temporal and fingerprint plots only), both listgroup and subjgroup
-        will determine the plot groupings. Any other value raises a
-        ValueError.
+        Specifies the type of plot. If list (default), the list groupings
+        (the ``listgroup`` given to ``analyze``) will determine the plot
+        grouping. If subject, the subject groupings (subjgroup) will
+        determine the plot grouping. If split (accuracy, temporal and
+        fingerprint plots only), both the list groups and subjgroup will
+        determine the plot groupings. If grid, a figure with one small panel
+        per subject is drawn: each panel is the 'list' plot of that
+        subject's data with the subject id as its title, the panels share
+        their axes, and an array of axes is returned (see ``ncols``,
+        ``figsize`` and Returns; fingerprints are drawn as bars unless
+        plot_style is given, because a subject has only one score per
+        feature and list group, and with plot_style='kde' the curves of a
+        panel are drawn over all of that subject's rows, so analyse without
+        a ``listgroup`` to have one score per list; ``subjgroup`` is not used, ``title`` becomes
+        the title of the whole figure, and ``ax`` cannot be given). Any
+        other value raises a ValueError.
 
     plot_style : string
         Specifies the style of the plot.  This currently works only for
         accuracy, temporal and fingerprint plots. The plot style can be bar
         (default for accuracy and temporal plots), violin (default for
-        fingerprint plots) or swarm. Any other value raises a ValueError.
+        fingerprint plots), swarm or kde. 'kde' draws overlaid kernel
+        density curves of the scores over the rows of the FriedEgg (one row
+        per subject and list group): for fingerprints, one curve per feature
+        (and, if there are several list groups (plot_type='list') or subject
+        groups (plot_type='subject'), one line style per group); for
+        accuracy and temporal results, one curve per list group ('list'),
+        per subject group ('subject'), or per list group with one line style
+        per subject group ('split'). 'kde' raises a ValueError for spc, pfr,
+        pnr and lagcrp results. Any other value raises a ValueError.
 
     title : string
         The title of the plot
 
     legend : bool
         If True, a legend is plotted; if False, it is not. By default (None)
-        a legend is plotted unless there is only one group.
+        a legend is plotted unless there is only one group (the legend of
+        the features of a fingerprint 'kde' plot is always drawn by
+        default).
 
     ylim : list of numbers
         A ymin/max can be specified by a list of the form [ymin, ymax]
 
     xlim : list of numbers
         A xmin/max can be specified by a list of the form [xmin, xmax]. By
-        default, lag-CRP plots span the lags that have data.
+        default, lag-CRP plots span the lags that have data, and 'kde' plots
+        span the range of the data.
 
     save_path : str
         Path to save out figure.  Include the file extension, e.g.
-        save_path='figure.pdf'
+        save_path='figure.pdf'. A figure with several panels is saved once,
+        as a whole.
 
     show : bool
-        Currently has no effect (the figure is never shown by this function:
-        call matplotlib.pyplot.show() to show it). Kept so that existing
+        Has no effect: the figure is never shown by this function (call
+        matplotlib.pyplot.show() to show it). Accepted so that existing
         calls keep working.
 
     ax : Matplotlib.Axes object or None
         A plot object to draw to. If None, matplotlib's current axes are
         used (and created if there are none). The title, limits and legend
-        are applied to this axes object.
+        are applied to this axes object. For a list of results, a list (or
+        numpy array) of axes of the same shape can be given; otherwise a new
+        figure is made.
+
+    ncols : int
+        Number of columns of panels for plot_type='grid' (default: 5, or
+        the number of subjects if that is smaller).
+
+    figsize : tuple of numbers
+        (width, height) in inches of the figure that is made for a list of
+        results or for plot_type='grid'. Not used for a single plot (make
+        the figure yourself and pass ``ax``).
 
     **kwargs
-        Passed on to the seaborn plotting function (e.g. palette).
+        All other keyword arguments are passed on to the seaborn function
+        that draws the plot, which passes the ones it does not use itself on
+        to matplotlib:
+
+        - spc, pfr, pnr and lagcrp results: ``seaborn.lineplot``
+        - plot_style='bar' (default for accuracy and temporal results):
+          ``seaborn.barplot``
+        - plot_style='violin' (default for fingerprint results):
+          ``seaborn.violinplot``
+        - plot_style='swarm': ``seaborn.swarmplot``
+        - plot_style='kde': ``seaborn.kdeplot``
+
+        For example ``palette='magma'``, ``linewidth=3``, ``alpha=0.5``.
+        Error bars (line and bar plots) are set with seaborn's ``errorbar``
+        argument: the default is a 95% bootstrap confidence interval,
+        ``errorbar='sd'`` gives standard deviations, ``errorbar='se'``
+        standard errors, ``errorbar=('ci', 68)`` another confidence level
+        and ``errorbar=None`` no error bars. seaborn's old ``ci`` argument
+        is still accepted for line and bar plots: it is translated to
+        ``errorbar`` with a DeprecationWarning. A keyword that neither
+        seaborn nor matplotlib accepts raises a TypeError that names it.
+
+    Lists of results
+    ----------------
+    When ``results`` is a list (or nested list), each keyword argument
+    (other than save_path, show, ncols and figsize) is either one value used
+    for every panel, or a list with the same shape as ``results`` holding
+    one value per panel, e.g. ``quail.plot([spc, pfr], title=['SPC',
+    'PFR'])``. The rule is:
+
+    - a value that is not a list (a number, string, tuple, None, ...) is
+      used for every panel;
+    - a list must have the same shape as ``results`` (same length, and for
+      a nested list the same length of every inner list) and is handed out
+      one per panel; a list of any other shape raises a ValueError naming
+      the keyword;
+    - the exception is keywords whose value for a single plot is already a
+      list (xlim, ylim, subjconds, listconds, subjgroup, listgroup, palette,
+      order, hue_order, color, dashes, markers, sizes): a plain list of
+      non-lists such as ``ylim=[0, 1]`` or ``palette=['red', 'blue']`` is
+      one value used for every panel; to give one per panel pass a list of
+      lists with the shape of ``results``, e.g. ``ylim=[[0, 1], [0, .5]]``
+      for two panels (an entry can be None for the default). Write RGB
+      colours as tuples so that they are not taken for per-panel lists.
 
     Returns
     ----------
-    ax : matplotlib.Axes.Axis
-        An axis handle for the figure
+    ax : matplotlib.axes.Axes, or numpy array of them
+        The axes of the plot for a single FriedEgg. For a list of n
+        FriedEggs, an array of n axes; for a nested list, a 2-D array with
+        one row per inner list (if the inner lists differ in length, the
+        unused positions hold hidden axes, or None if ``ax`` was given). For
+        plot_type='grid', a 1-D array with one axes per subject, in order.
 
     """
 
-    # check the plot type and style before drawing anything
-    line_plot = results.analysis in LINE_ANALYSES
+    if isinstance(results, (list, tuple, np.ndarray)):
+        options = dict(subjgroup=subjgroup, subjname=subjname,
+                       listgroup=listgroup, listname=listname,
+                       subjconds=subjconds, listconds=listconds,
+                       plot_type=plot_type, plot_style=plot_style,
+                       title=title, legend=legend, xlim=xlim, ylim=ylim,
+                       ax=ax)
+        options.update(kwargs)
+        return _plot_panels(results, options, save_path=save_path,
+                            figsize=figsize)
+
+    if plot_type == 'grid':
+        return _plot_grid(results, subjname=subjname, listname=listname,
+                          subjconds=subjconds, listconds=listconds,
+                          plot_style=plot_style, title=title, legend=legend,
+                          xlim=xlim, ylim=ylim, save_path=save_path, ax=ax,
+                          ncols=ncols, figsize=figsize, **kwargs)
+
+    ax = _plot_one(results, subjgroup=subjgroup, subjname=subjname,
+                   listgroup=listgroup, listname=listname,
+                   subjconds=subjconds, listconds=listconds,
+                   plot_type=plot_type, plot_style=plot_style, title=title,
+                   legend=legend, xlim=xlim, ylim=ylim, ax=ax, **kwargs)
+
+    if save_path:
+        _save(ax.figure, save_path)
+
+    return ax
+
+
+def _save(fig, save_path):
+    with mpl.rc_context({'pdf.fonttype': 42}):
+        fig.savefig(save_path)
+
+
+def _seaborn_function(analysis, plot_style):
+    """The seaborn function that draws this analysis in this style."""
+    if analysis in LINE_ANALYSES:
+        return sns.lineplot
+    if plot_style is None:
+        plot_style = 'bar' if analysis in ['accuracy', 'temporal'] else 'violin'
+    return {'bar': sns.barplot,
+            'swarm': sns.swarmplot,
+            'violin': sns.violinplot,
+            'kde': sns.kdeplot}[plot_style]
+
+
+def _check_type_and_style(analysis, plot_type, plot_style):
+    """Raise ValueError for a plot_type or plot_style that cannot be drawn."""
+    line_plot = analysis in LINE_ANALYSES
     valid_types = LINE_PLOT_TYPES if line_plot else PLOT_TYPES
-    if plot_type is None:
-        plot_type = 'list'
-    elif plot_type not in valid_types:
+    if plot_type is not None and plot_type not in valid_types:
         raise ValueError("plot_type " + repr(plot_type) + " is not valid for " +
-                         str(results.analysis) + " plots. plot_type must be "
+                         str(analysis) + " plots. plot_type must be "
                          "one of: " + ", ".join(repr(t) for t in valid_types))
     if plot_style is not None and plot_style not in PLOT_STYLES:
         raise ValueError("plot_style " + repr(plot_style) + " is not valid. "
                          "plot_style must be one of: " +
                          ", ".join(repr(s) for s in PLOT_STYLES))
+    if plot_style == 'kde' and analysis not in VALUE_COLUMNS:
+        raise ValueError("plot_style 'kde' is not valid for " + str(analysis) +
+                         " plots: a kernel density plot needs one score per "
+                         "subject and list (accuracy, temporal or "
+                         "fingerprint results)")
 
-    def get_plot_func(plot_style, default):
-        plot_style = plot_style if plot_style is not None else default
-        return {'bar': sns.barplot,
-                'swarm': sns.swarmplot,
-                'violin': sns.violinplot}[plot_style]
 
-    def plot_acc(data, plot_style, plot_type, listname, subjname, **kwargs):
+def _translate_ci(kwargs, func_name):
+    """seaborn's old ci= argument, as the errorbar= argument that replaced it."""
+    if 'ci' not in kwargs or func_name not in ERRORBAR_FUNCTIONS:
+        return kwargs
+    kwargs = dict(kwargs)
+    ci = kwargs.pop('ci')
+    if 'errorbar' in kwargs:
+        raise TypeError("quail.plot() got both ci= and errorbar=. ci= is "
+                        "seaborn's old name for errorbar=: pass only "
+                        "errorbar=")
+    if ci is None or isinstance(ci, str):
+        errorbar = ci
+    else:
+        errorbar = ('ci', ci)
+    warnings.warn("The ci= argument was removed from seaborn; quail.plot "
+                  "passed it on as errorbar=" + repr(errorbar) + ". Use "
+                  "errorbar= instead (e.g. errorbar='sd', errorbar=('ci', 95)"
+                  " or errorbar=None).", DeprecationWarning, stacklevel=4)
+    kwargs['errorbar'] = errorbar
+    return kwargs
 
-        # set default style to bar
-        plot_func = get_plot_func(plot_style, 'bar')
 
-        if plot_type == 'list':
-            ax = plot_func(data=data, x=listname, y="Accuracy", hue=listname, legend=False, **kwargs)
-        elif plot_type == 'subject':
-            ax = plot_func(data=data, x=subjname, y="Accuracy", **kwargs)
-        elif plot_type == 'split':
-            ax = plot_func(data=data, x=subjname, y="Accuracy", hue=listname, **kwargs)
+def _keyword_error(error, kwargs, func_name):
+    """
+    The TypeError to raise for a keyword that seaborn/matplotlib rejected, or
+    None if `error` is about something else.
+    """
+    message = str(error)
+    if not any(phrase in message for phrase in _KWARG_ERRORS):
+        return None
+    passed = [key for key in kwargs if key != 'ax']
+    if not passed:
+        return None
+    quoted = re.findall(r"'(\w+)'", message)
+    names = [key for key in passed if key in quoted]
 
-        ax.set_ylabel("Accuracy", fontsize=DEFAULT_LABEL_FONTSIZE)
-        ax.set_xlabel(ax.get_xlabel(), fontsize=DEFAULT_LABEL_FONTSIZE)
-        return ax
+    where = ("quail.plot's own keyword arguments are: " +
+             ", ".join(QUAIL_PLOT_KWARGS) + ". All other keyword arguments "
+             "(here: " + ", ".join(passed) + ") are passed to seaborn." +
+             func_name + ", which passes the ones it does not use on to "
+             "matplotlib.")
+    if 'got multiple values' in message and names:
+        text = ("quail.plot() cannot pass " +
+                ", ".join(repr(n) for n in names) + " to seaborn." +
+                func_name + " because quail.plot sets it itself. ")
+    elif names:
+        text = ("quail.plot() got an unexpected keyword argument " +
+                ", ".join(repr(n) for n in names) + ": it is not an "
+                "argument of quail.plot, of seaborn." + func_name + " or of "
+                "the matplotlib objects that it draws. ")
+    else:
+        text = ("quail.plot() got a keyword argument that seaborn." +
+                func_name + " or matplotlib did not accept (it could not be "
+                "identified). ")
+    return TypeError(text + where + " (The original error was: " +
+                     type(error).__name__ + ": " + message + ")")
 
-    def plot_temporal(data, plot_style, plot_type, listname, subjname, **kwargs):
 
-        # set default style to bar
-        plot_func = get_plot_func(plot_style, 'bar')
+def _draw_single_value(data, plot_func, y, ylabel, plot_type, listname,
+                       subjname, **kwargs):
+    """Accuracy and temporal clustering: one value per subject and list."""
+    if plot_type == 'list':
+        ax = plot_func(data=data, x=listname, y=y, hue=listname, legend=False, **kwargs)
+    elif plot_type == 'subject':
+        ax = plot_func(data=data, x=subjname, y=y, **kwargs)
+    elif plot_type == 'split':
+        ax = plot_func(data=data, x=subjname, y=y, hue=listname, **kwargs)
 
-        if plot_type == 'list':
-            ax = plot_func(data=data, x=listname, y="Temporal clustering score", hue=listname, legend=False, **kwargs)
-        elif plot_type == 'subject':
-            ax = plot_func(data=data, x=subjname, y="Temporal clustering score", **kwargs)
-        elif plot_type == 'split':
-            ax = plot_func(data=data, x=subjname, y="Temporal clustering score", hue=listname, **kwargs)
+    ax.set_ylabel(ylabel, fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_xlabel(ax.get_xlabel(), fontsize=DEFAULT_LABEL_FONTSIZE)
+    return ax
 
-        ax.set_ylabel("Temporal clustering score", fontsize=DEFAULT_LABEL_FONTSIZE)
-        ax.set_xlabel(ax.get_xlabel(), fontsize=DEFAULT_LABEL_FONTSIZE)
-        return ax
 
-    def plot_fingerprint(data, plot_style, plot_type, listname, subjname, **kwargs):
+def _draw_fingerprint(data, plot_func, plot_type, listname, subjname, legend,
+                      **kwargs):
+    if plot_type == 'list':
+        ax = plot_func(data=data, x="Feature", y="Clustering Score", hue=listname, legend=legend, **kwargs)
+    elif plot_type == 'subject':
+        ax = plot_func(data=data, x="Feature", y="Clustering Score", hue=subjname, legend=legend, **kwargs)
+    else:
+        ax = plot_func(data=data, x="Feature", y="Clustering Score", **kwargs)
 
-        # set default style to violin
-        plot_func = get_plot_func(plot_style, 'violin')
+    ax.set_ylabel("Clustering score", fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_xlabel("Feature", fontsize=DEFAULT_LABEL_FONTSIZE)
+    return ax
 
-        if plot_type == 'list':
-            ax = plot_func(data=data, x="Feature", y="Clustering Score", hue=listname, legend=legend, **kwargs)
-        elif plot_type == 'subject':
-            ax = plot_func(data=data, x="Feature", y="Clustering Score", hue=subjname, legend=legend, **kwargs)
-        else:
-            ax = plot_func(data=data, x="Feature", y="Clustering Score", **kwargs)
 
-        ax.set_ylabel("Clustering score", fontsize=DEFAULT_LABEL_FONTSIZE)
-        ax.set_xlabel("Feature", fontsize=DEFAULT_LABEL_FONTSIZE)
-        return ax
+def _draw_fingerprint_temporal(data, plot_func, plot_type, listname, subjname,
+                               **kwargs):
+    order = list(data['Feature'].unique())
+    if plot_type == 'list':
+        ax = plot_func(data=data, x="Feature", y="Clustering Score", hue=listname, order=order, **kwargs)
+    elif plot_type == 'subject':
+        ax = plot_func(data=data, x="Feature", y="Clustering Score", hue=subjname, order=order, **kwargs)
+    else:
+        ax = plot_func(data=data, x="Feature", y="Clustering Score", order=order, **kwargs)
 
-    def plot_fingerprint_temporal(data, plot_style, plot_type, listname, subjname, **kwargs):
+    ax.set_ylabel("Clustering score", fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_xlabel("Feature", fontsize=DEFAULT_LABEL_FONTSIZE)
+    return ax
 
-        # set default style to violin
-        plot_func = get_plot_func(plot_style, 'violin')
 
-        order = list(data['Feature'].unique())
-        if plot_type == 'list':
-            ax = plot_func(data=data, x="Feature", y="Clustering Score", hue=listname, order=order, **kwargs)
-        elif plot_type == 'subject':
-            ax = plot_func(data=data, x="Feature", y="Clustering Score", hue=subjname, order=order, **kwargs)
-        else:
-            ax = plot_func(data=data, x="Feature", y="Clustering Score", order=order, **kwargs)
+def _draw_spc(data, plot_type, listname, subjname, **kwargs):
+    hue = subjname if plot_type == 'subject' else listname
+    ax = sns.lineplot(data = data, x="Position", y="Proportion Recalled", hue=hue, **kwargs)
+    ax.set_xlim(0, data['Position'].max())
 
-        ax.set_ylabel("Clustering score", fontsize=DEFAULT_LABEL_FONTSIZE)
-        ax.set_xlabel("Feature", fontsize=DEFAULT_LABEL_FONTSIZE)
-        return ax
+    ax.set_ylabel("Proportion recalled", fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_xlabel("Position", fontsize=DEFAULT_LABEL_FONTSIZE)
+    return ax
 
-    def plot_spc(data, plot_style, plot_type, listname, subjname, **kwargs):
 
+def _draw_pnr(data, plot_type, listname, subjname, position, list_length,
+              **kwargs):
+    hue = subjname if plot_type == 'subject' else listname
+    ax = sns.lineplot(data = data, x="Position", y='Probability of Recall: Position ' + str(position), hue=hue, **kwargs)
+    ax.set_xlim(0,list_length-1)
+
+    ax.set_ylabel('Probability of recall: position ' + str(position), fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_xlabel("Position", fontsize=DEFAULT_LABEL_FONTSIZE)
+    return ax
+
+
+def _draw_lagcrp(data, plot_type, listname, subjname, legend, **kwargs):
+    hue = subjname if plot_type == 'subject' else listname
+    y = "Conditional Response Probability"
+
+    # negative and positive lags are drawn as separate lines (there is no
+    # lag of 0); only the first set of lines goes in the legend
+    ax = sns.lineplot(data=data[data['Position']<0], x="Position", y=y,
+                      hue=hue, legend='auto' if legend else False,
+                      **kwargs)
+    kwargs = dict(kwargs, ax=ax)
+    sns.lineplot(data=data[data['Position']>0], x="Position", y=y,
+                 hue=hue, legend=False, **kwargs)
+
+    # by default, show every lag that has data
+    lags = data.loc[data[y].notna(), 'Position']
+    if len(lags) == 0:
+        lags = data['Position']
+    if len(lags) > 0:
+        max_lag = max(abs(lags.min()), abs(lags.max()))
+        if max_lag > 0:
+            ax.set_xlim(-max_lag, max_lag)
+    ax.set_ylabel("Conditional response probability", fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_xlabel("Lag", fontsize=DEFAULT_LABEL_FONTSIZE)
+
+    return ax
+
+
+def _draw_kde(data, analysis, plot_type, listname, subjname, legend, **kwargs):
+    """
+    Overlaid kernel density curves of the scores over the rows of the data:
+    one colour per level of `hue`, one line style per level of `style`.
+    """
+    value, label = VALUE_COLUMNS[analysis]
+    if analysis in ['fingerprint', 'fingerprint_temporal']:
+        hue = 'Feature'
+        style = {'list': listname, 'subject': subjname}.get(plot_type)
+    else:
         hue = subjname if plot_type == 'subject' else listname
-        ax = sns.lineplot(data = data, x="Position", y="Proportion Recalled", hue=hue, **kwargs)
-        ax.set_xlim(0, data['Position'].max())
+        style = subjname if plot_type == 'split' else None
 
-        ax.set_ylabel("Proportion recalled", fontsize=DEFAULT_LABEL_FONTSIZE)
-        ax.set_xlabel("Position", fontsize=DEFAULT_LABEL_FONTSIZE)
-        return ax
+    ax = kwargs.pop('ax', None)
+    if ax is None:
+        ax = plt.gca()
 
-    def plot_pnr(data, plot_style, plot_type, listname, subjname, position, list_length, **kwargs):
+    data = data[data[value].notna()]
+    levels = kwargs.pop('hue_order', None)
+    if levels is None:
+        levels = list(pd.unique(data[hue]))
+    palette = kwargs.pop('palette', None)
+    if not isinstance(palette, dict):
+        colors = sns.color_palette(DEFAULT_PALETTE if palette is None
+                                   else palette, len(levels))
+        palette = dict(zip(levels, colors))
+    styles = list(pd.unique(data[style])) if style is not None else [None]
 
-        hue = subjname if plot_type == 'subject' else listname
-        ax = sns.lineplot(data = data, x="Position", y='Probability of Recall: Position ' + str(position), hue=hue, **kwargs)
-        ax.set_xlim(0,list_length-1)
+    # curves stop at the smallest and largest score, and each one is a
+    # density in its own right (not scaled by the size of its group)
+    kwargs.setdefault('cut', 0)
+    kwargs.setdefault('common_norm', False)
 
-        ax.set_ylabel('Probability of recall: position ' + str(position), fontsize=DEFAULT_LABEL_FONTSIZE)
-        ax.set_xlabel("Position", fontsize=DEFAULT_LABEL_FONTSIZE)
-        return ax
+    for i, style_level in enumerate(styles):
+        subset = data if style is None else data[data[style] == style_level]
+        kws = dict(kwargs)
+        if len(styles) > 1:
+            kws.setdefault('linestyle', KDE_LINESTYLES[i % len(KDE_LINESTYLES)])
+        sns.kdeplot(data=subset, x=value, hue=hue, hue_order=levels,
+                    palette=palette, legend=False, ax=ax, **kws)
 
-    def plot_lagcrp(data, plot_style, plot_type, listname, subjname, **kwargs):
+    if len(data) > 0 and data[value].min() < data[value].max():
+        ax.set_xlim(data[value].min(), data[value].max())
+    ax.set_xlabel(label, fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_ylabel("Density", fontsize=DEFAULT_LABEL_FONTSIZE)
 
-        hue = subjname if plot_type == 'subject' else listname
-        y = "Conditional Response Probability"
+    if legend:
+        handles = [Line2D([], [], color=palette[level]) for level in levels]
+        labels = [str(level) for level in levels]
+        if len(styles) > 1:
+            # a second block, headed by the name of the grouping variable
+            handles.append(Line2D([], [], linestyle='none'))
+            labels.append(str(style))
+            for i, style_level in enumerate(styles):
+                handles.append(Line2D([], [], color='k', linestyle=kwargs.get(
+                    'linestyle', KDE_LINESTYLES[i % len(KDE_LINESTYLES)])))
+                labels.append(str(style_level))
+        ax.legend(handles, labels, title=str(hue))
 
-        # negative and positive lags are drawn as separate lines (there is no
-        # lag of 0); only the first set of lines goes in the legend
-        ax = sns.lineplot(data=data[data['Position']<0], x="Position", y=y,
-                          hue=hue, legend='auto' if legend else False,
-                          **kwargs)
-        kwargs = dict(kwargs, ax=ax)
-        sns.lineplot(data=data[data['Position']>0], x="Position", y=y,
-                     hue=hue, legend=False, **kwargs)
+    return ax
 
-        # by default, show every lag that has data
-        lags = data.loc[data[y].notna(), 'Position']
-        if len(lags) == 0:
-            lags = data['Position']
-        if len(lags) > 0:
-            max_lag = max(abs(lags.min()), abs(lags.max()))
-            if max_lag > 0:
-                ax.set_xlim(-max_lag, max_lag)
-        ax.set_ylabel("Conditional response probability", fontsize=DEFAULT_LABEL_FONTSIZE)
-        ax.set_xlabel("Lag", fontsize=DEFAULT_LABEL_FONTSIZE)
 
-        return ax
+def _plot_one(results, subjgroup=None, subjname='Subject Group',
+              listgroup=None, listname='List', subjconds=None, listconds=None,
+              plot_type=None, plot_style=None, title=None, legend=None,
+              xlim=None, ylim=None, ax=None, **kwargs):
+    """Draw one FriedEgg on one axes and return the axes."""
+
+    # check the plot type and style before drawing anything
+    if plot_type == 'grid':
+        raise ValueError("plot_type 'grid' makes a figure of its own: it "
+                         "cannot be drawn in one panel of a list of results")
+    _check_type_and_style(results.analysis, plot_type, plot_style)
+    if plot_type is None:
+        plot_type = 'list'
+
+    plot_func = _seaborn_function(results.analysis, plot_style)
+    kwargs = _translate_ci(kwargs, plot_func.__name__)
 
     # the data to plot: a subset is taken below without changing `results`
     data = results.data
@@ -275,32 +569,61 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         elif plot_type == 'subject' and subjname in tidy_data:
             if len(tidy_data[subjname].unique()) <= 1:
                 legend = False
+        # the legend of a fingerprint density plot names the features
+        if plot_func is sns.kdeplot and 'Feature' in tidy_data:
+            legend = True
+
+    # what there was before drawing, so that a failed plot can be undone
+    figures_before = set(plt.get_fignums())
+    target = ax
+    if target is None and figures_before:
+        target = plt.gca()
+    children_before = list(target.get_children()) if target is not None else []
 
     if ax is not None:
         kwargs['ax']=ax
 
     # plot! The default palette applies only while drawing: the rc settings
     # (including the colour cycle) are restored afterwards
-    with mpl.rc_context():
-        sns.set_palette(DEFAULT_PALETTE)
-        if results.analysis=='accuracy':
-            ax = plot_acc(tidy_data, plot_style, plot_type, listname, subjname, **kwargs)
-        elif results.analysis=='temporal':
-            ax = plot_temporal(tidy_data, plot_style, plot_type, listname, subjname, **kwargs)
-        elif results.analysis=='fingerprint':
-            ax = plot_fingerprint(tidy_data, plot_style, plot_type, listname, subjname, **kwargs)
-        elif results.analysis=='fingerprint_temporal':
-            ax = plot_fingerprint_temporal(tidy_data, plot_style, plot_type, listname, subjname, **kwargs)
-        elif results.analysis=='spc':
-            ax = plot_spc(tidy_data, plot_style, plot_type, listname, subjname, **kwargs)
-        elif results.analysis=='pfr' or results.analysis=='pnr':
-            ax = plot_pnr(tidy_data, plot_style, plot_type, listname, subjname, position=results.position, list_length=results.list_length,  **kwargs)
-        elif results.analysis=='lagcrp':
-            ax = plot_lagcrp(tidy_data, plot_style, plot_type, listname, subjname, **kwargs)
-        else:
-            raise ValueError("Did not recognize analysis.")
+    try:
+        with mpl.rc_context():
+            sns.set_palette(DEFAULT_PALETTE)
+            if plot_func is sns.kdeplot:
+                ax = _draw_kde(tidy_data, results.analysis, plot_type, listname, subjname, legend, **kwargs)
+            elif results.analysis in ['accuracy', 'temporal']:
+                y, ylabel = VALUE_COLUMNS[results.analysis]
+                ax = _draw_single_value(tidy_data, plot_func, y, ylabel, plot_type, listname, subjname, **kwargs)
+            elif results.analysis=='fingerprint':
+                ax = _draw_fingerprint(tidy_data, plot_func, plot_type, listname, subjname, legend, **kwargs)
+            elif results.analysis=='fingerprint_temporal':
+                ax = _draw_fingerprint_temporal(tidy_data, plot_func, plot_type, listname, subjname, **kwargs)
+            elif results.analysis=='spc':
+                ax = _draw_spc(tidy_data, plot_type, listname, subjname, **kwargs)
+            elif results.analysis=='pfr' or results.analysis=='pnr':
+                ax = _draw_pnr(tidy_data, plot_type, listname, subjname, position=results.position, list_length=results.list_length,  **kwargs)
+            elif results.analysis=='lagcrp':
+                ax = _draw_lagcrp(tidy_data, plot_type, listname, subjname, legend, **kwargs)
+            else:
+                raise ValueError("Did not recognize analysis.")
 
-        sns.despine(ax=ax, top=True, right=True)
+            sns.despine(ax=ax, top=True, right=True)
+    except (TypeError, AttributeError) as error:
+        better = _keyword_error(error, kwargs, plot_func.__name__)
+        if better is None:
+            raise
+        # do not leave a half-drawn plot behind: close the figure if this
+        # call made it, otherwise take what was drawn off the caller's axes
+        if target is None:
+            for number in set(plt.get_fignums()) - figures_before:
+                plt.close(number)
+        else:
+            for child in target.get_children():
+                if not any(child is old for old in children_before):
+                    try:
+                        child.remove()
+                    except (NotImplementedError, ValueError):
+                        pass
+        raise better from error
 
     # add title
     if title:
@@ -316,8 +639,242 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
     if ylim is not None:
         ax.set_ylim(ylim)
 
-    if save_path:
-        with mpl.rc_context({'pdf.fonttype': 42}):
-            ax.figure.savefig(save_path)
-
     return ax
+
+
+def _has_feature_axis(analysis, plot_style):
+    """True if the x axis of this plot has one tick per feature."""
+    return (analysis in ['fingerprint', 'fingerprint_temporal'] and
+            plot_style != 'kde')
+
+
+# lists and nested lists of results ------------------------------------------
+
+def _is_result(x):
+    return hasattr(x, 'analysis') and hasattr(x, 'data')
+
+
+def _layout(results):
+    """Rows of FriedEggs, and whether `results` was a nested list."""
+    results = list(results)
+    if len(results) == 0:
+        raise ValueError("quail.plot() got an empty list of results")
+    if all(_is_result(r) for r in results):
+        return [results], False
+    if all(isinstance(r, (list, tuple, np.ndarray)) for r in results):
+        rows = [list(r) for r in results]
+        if all(len(row) > 0 and all(_is_result(r) for r in row) for row in rows):
+            return rows, True
+    raise TypeError("quail.plot() takes a FriedEgg, a list of FriedEggs, or a "
+                    "list of non-empty lists of FriedEggs")
+
+
+def _has_shape(value, rows, nested, leaf_ok):
+    """True if `value` is a (nested) list with one acceptable entry per panel."""
+    if not isinstance(value, list):
+        return False
+    if not nested:
+        return len(value) == len(rows[0]) and all(leaf_ok(v) for v in value)
+    return (len(value) == len(rows) and
+            all(isinstance(v, list) and len(v) == len(row) and
+                all(leaf_ok(x) for x in v) for v, row in zip(value, rows)))
+
+
+def _per_panel(name, value, rows, nested):
+    """
+    The value of keyword `name` for every panel, as rows of values (see the
+    "Lists of results" section of the docstring of plot for the rule).
+    """
+    if name == 'ax' and isinstance(value, np.ndarray):
+        value = value.tolist()
+    same_for_all = [[value] * len(row) for row in rows]
+    shape = (" x ".join(str(len(row)) for row in rows) if nested
+             else str(len(rows[0])))
+    kind = "nested list with rows of length " if nested else "list of length "
+
+    if not isinstance(value, list):
+        return same_for_all
+
+    if name in LIST_VALUED_KWARGS:
+        if not any(isinstance(v, list) for v in value):
+            # e.g. ylim=[0, 1]: one value, for every panel
+            return same_for_all
+        if _has_shape(value, rows, nested,
+                      lambda v: v is None or isinstance(v, (list, tuple, dict, str))):
+            return value if nested else [value]
+        raise ValueError("quail.plot() cannot hand out " + name + "=" +
+                         repr(value) + " over the panels: to give one " +
+                         name + " per panel, pass a " + kind + shape +
+                         " (the shape of the results) with a list (or None) "
+                         "for every panel; a plain list such as [0, 1] is "
+                         "used for all panels")
+
+    if _has_shape(value, rows, nested, lambda v: not isinstance(v, list)):
+        return value if nested else [value]
+    raise ValueError("quail.plot() cannot hand out " + name + "=" +
+                     repr(value) + " over the panels: a list given for " +
+                     name + " must be a " + kind + shape + " (the shape of "
+                     "the results), with one value per panel")
+
+
+def _plot_panels(results, options, save_path=None, figsize=None):
+    """One panel per FriedEgg of a list (one row) or nested list (a grid)."""
+    rows, nested = _layout(results)
+    nrows, ncols = len(rows), max(len(row) for row in rows)
+
+    for name in ['save_path', 'figsize']:
+        if isinstance({'save_path': save_path, 'figsize': figsize}[name], list):
+            raise ValueError(name + " belongs to the whole figure and cannot "
+                             "be a list (figsize is a tuple)")
+
+    panel_options = {name: _per_panel(name, value, rows, nested)
+                     for name, value in options.items()}
+
+    given = [a for row in panel_options['ax'] for a in row]
+    own_figure = all(a is None for a in given)
+    if not own_figure and any(a is None for a in given):
+        raise ValueError("quail.plot() needs one axes per panel: for a list "
+                         "of results, ax must be a list (or array) of axes "
+                         "with the shape of the results, or None")
+    if not own_figure and len(set(id(a) for a in given)) < len(given):
+        raise ValueError("quail.plot() needs one axes per panel: for a list "
+                         "of results, ax must be a list (or array) of "
+                         "different axes with the shape of the results")
+
+    axes = np.full((nrows, ncols), None, dtype=object)
+    if own_figure:
+        if figsize is None:
+            figsize = (5 * ncols, 4 * nrows)
+        fig, grid = plt.subplots(nrows, ncols, figsize=figsize, squeeze=False,
+                                 layout='constrained')
+        axes[:, :] = grid
+    else:
+        fig = given[0].figure
+        for i, row in enumerate(panel_options['ax']):
+            axes[i, :len(row)] = row
+
+    try:
+        for i, row in enumerate(rows):
+            for j, result in enumerate(row):
+                opts = {name: values[i][j]
+                        for name, values in panel_options.items()}
+                opts['ax'] = axes[i, j]
+                _plot_one(result, **opts)
+                if own_figure and _has_feature_axis(result.analysis, opts['plot_style']):
+                    # feature names overlap in a panel of this width
+                    plt.setp(axes[i, j].get_xticklabels(), rotation=30,
+                             ha='right', rotation_mode='anchor')
+            if own_figure:
+                for j in range(len(row), ncols):
+                    axes[i, j].set_visible(False)
+    except Exception:
+        if own_figure:
+            plt.close(fig)
+        raise
+
+    if save_path:
+        _save(fig, save_path)
+
+    return axes if nested else axes[0]
+
+
+# one panel per subject ------------------------------------------------------
+
+def _plot_grid(results, subjname='Subject Group', listname='List',
+               subjconds=None, listconds=None, plot_style=None, title=None,
+               legend=None, xlim=None, ylim=None, save_path=None, ax=None,
+               ncols=None, figsize=None, **kwargs):
+    """plot_type='grid': a small 'list' plot of every subject's data."""
+    if ax is not None:
+        raise ValueError("plot_type 'grid' makes a figure of its own with one "
+                         "panel per subject: ax cannot be given")
+    _check_type_and_style(results.analysis, 'grid', plot_style)
+    if plot_style is None and results.analysis in ['fingerprint', 'fingerprint_temporal']:
+        # a subject has one score per feature and list group: too few for
+        # the violins that fingerprints are drawn with otherwise
+        plot_style = 'bar'
+
+    subjects = list(pd.unique(results.data.index.get_level_values(0)))
+    if subjconds:
+        if type(subjconds) is not list:
+            subjconds = [subjconds]
+        subjects = [s for s in subjects if s in subjconds]
+    if len(subjects) == 0:
+        raise ValueError("plot_type 'grid': there are no subjects to plot")
+
+    if ncols is None:
+        ncols = DEFAULT_GRID_COLUMNS
+    if int(ncols) != ncols or ncols < 1:
+        raise ValueError("ncols must be a positive whole number, got " +
+                         repr(ncols))
+    ncols = min(int(ncols), len(subjects))
+    nrows = int(math.ceil(len(subjects) / ncols))
+    if figsize is None:
+        figsize = (3 * ncols + 1, 2.5 * nrows + 0.5)
+
+    # a density curve needs several scores, and a subject has one per list
+    # group: the curves of a panel are drawn over all of that subject's rows
+    # (fingerprints: one curve per feature; otherwise: one curve)
+    panel_type = 'list'
+    if plot_style == 'kde':
+        panel_type = 'split' if _has_feature_axis(results.analysis, None) else 'subject'
+
+    fig, grid = plt.subplots(nrows, ncols, figsize=figsize, squeeze=False,
+                             sharex=True, sharey=True, layout='constrained')
+    fig.get_layout_engine().set(wspace=0.05)
+    panels = grid.ravel()
+    try:
+        for i, (subject, panel) in enumerate(zip(subjects, panels)):
+            # the first panel draws the legend, which is then moved to the
+            # figure (the others would only repeat it)
+            _plot_one(results, subjname=subjname, listname=listname,
+                      subjconds=[subject], listconds=listconds,
+                      plot_type=panel_type, plot_style=plot_style,
+                      title=str(subject), legend=legend if i == 0 else False,
+                      xlim=xlim, ylim=ylim, ax=panel, **kwargs)
+    except Exception:
+        plt.close(fig)
+        raise
+
+    if plot_style == 'kde' and xlim is None:
+        # the panels share their x axis: show the curves of all of them
+        xdata = [line.get_xdata() for panel in panels for line in panel.lines]
+        xdata = [x for x in xdata if len(x) > 0]
+        if xdata:
+            panels[0].set_xlim(min(np.min(x) for x in xdata),
+                               max(np.max(x) for x in xdata))
+
+    # one label per axis and one legend for the whole figure
+    xlabel, ylabel = panels[0].get_xlabel(), panels[0].get_ylabel()
+    for panel in panels[:len(subjects)]:
+        panel.set_xlabel('')
+        panel.set_ylabel('')
+    fig.supxlabel(xlabel, fontsize=DEFAULT_LABEL_FONTSIZE)
+    fig.supylabel(ylabel, fontsize=DEFAULT_LABEL_FONTSIZE)
+    if title:
+        fig.suptitle(title, fontsize=DEFAULT_LABEL_FONTSIZE)
+
+    panel_legend = panels[0].get_legend()
+    if panel_legend is not None:
+        handles = panel_legend.legend_handles
+        labels = [text.get_text() for text in panel_legend.get_texts()]
+        legend_title = panel_legend.get_title().get_text()
+        panel_legend.remove()
+        fig.legend(handles, labels, title=legend_title,
+                   loc='outside right upper')
+
+    # panels left over in the last row are hidden; the panels above them
+    # then carry the tick labels of their column
+    for k in range(len(subjects), nrows * ncols):
+        panels[k].set_visible(False)
+        if k - ncols >= 0:
+            panels[k - ncols].tick_params(labelbottom=True)
+    # feature names do not fit side by side in small panels
+    if _has_feature_axis(results.analysis, plot_style):
+        for panel in panels[:len(subjects)]:
+            panel.tick_params(axis='x', labelrotation=90)
+
+    if save_path:
+        _save(fig, save_path)
+
+    return panels[:len(subjects)].copy()
