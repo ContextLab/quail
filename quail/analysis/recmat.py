@@ -2,8 +2,9 @@ import numpy as np
 import pandas as pd
 from scipy.spatial.distance import cdist
 from ..helpers import nanmean
+from ..distance import get_distance, feature_distances
 
-def recall_matrix(egg, match='exact', distance='euclidean', features=None):
+def recall_matrix(egg, match='exact', distance=None, features=None):
     """
     Computes recall matrix given list of presented and list of recalled words
 
@@ -20,10 +21,14 @@ def recall_matrix(egg, match='exact', distance='euclidean', features=None):
         weights are derived from the similarity between the recalled item and
         each presented item.
 
-    distance : str
+    distance : None, str, callable or dict
         The distance function used to compare presented and recalled items.
-        Applies only to 'best' and 'smooth' matching approaches.  Can be any
-        distance function supported by numpy.spatial.distance.cdist.
+        Applies only to 'best' and 'smooth' matching approaches.  None
+        (default): each feature is compared with the egg's own distance
+        function for it (egg.dist_funcs; 'euclidean' for a feature without
+        one).  A single distance (anything quail.distance.get_distance
+        accepts): used for all features.  A dictionary feature -> distance:
+        replaces the egg's distance function for those features.
 
     Returns
     ----------
@@ -58,6 +63,7 @@ def recall_matrix(egg, match='exact', distance='euclidean', features=None):
         features=['item']
         return _recmat_exact(egg.pres, egg.rec, features)
     else:
+        distance = feature_distances(getattr(egg, 'dist_funcs', None), distance)
         return _recmat_smooth(egg.pres, egg.rec, features, distance, match)
 
 def list_lengths(egg):
@@ -117,7 +123,27 @@ def _recmat_smooth(presented, recalled, features, distance, match):
 
     return recmat
 
+def _distances(r, p, spec):
+    """
+    Distances between recalled (rows of r) and presented items (rows of p).
+
+    A name that scipy knows ('euclidean', 'correlation', 'cosine', ...) goes
+    to cdist as it is; anything else is resolved with get_distance.
+    """
+    metric = get_distance(spec)
+    if isinstance(spec, str) and (spec in ('euclidean', 'correlation')
+                                  or hasattr(metric, 'cdist_metric')):
+        return cdist(r, p, spec)
+    from .clustering import _pairwise_distances
+    return _pairwise_distances(r, p, metric)
+
 def _similarity_smooth(presented, recalled, features, distance):
+    # distance: a single distance for all features, or feature -> distance
+    # (features without one are compared with 'euclidean')
+    if isinstance(distance, dict):
+        specs = [distance.get(feature, 'euclidean') for feature in features]
+    else:
+        specs = ['euclidean' if distance is None else distance] * len(features)
     lists = presented.index.to_numpy()
     res = np.empty((len(lists), len(features), recalled.iloc[0].shape[0], presented.iloc[0].shape[0]))*np.nan
     for li, l in enumerate(lists):
@@ -128,9 +154,9 @@ def _similarity_smooth(presented, recalled, features, distance):
             p = np.vstack(p_list.apply(get_feature).to_numpy())
             r = r_list.dropna().apply(get_feature).to_numpy()
             r = np.vstack(list(filter(lambda x: (x is not np.nan) and (np.size(x) > 0), r)))
-            tmp = 1 - cdist(r, p, distance)
+            tmp = 1 - _distances(r, p, specs[i])
             res[li, i, :tmp.shape[0], :] =  tmp
-    if distance == 'correlation':
+    if any(isinstance(spec, str) and spec == 'correlation' for spec in specs):
         return nanmean(res, 1)
     else:
         return np.mean(res, 1)

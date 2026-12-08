@@ -61,7 +61,7 @@ def _response_gaps(egg, irt_from='onset', match='exact'):
     return gaps
 
 
-def irt_helper(egg, match='exact', distance='euclidean', features=None,
+def irt_helper(egg, match='exact', distance=None, features=None,
                irt_from='onset', n_transitions=None):
     """
     Computes the inter-response time for each output transition: the time
@@ -126,7 +126,7 @@ def irt_helper(egg, match='exact', distance='euclidean', features=None,
     return nanmean(result, axis=0)
 
 
-def lagcrl_helper(egg, match='exact', distance='euclidean', ts=None,
+def lagcrl_helper(egg, match='exact', distance=None, ts=None,
                   features=None, irt_from='onset'):
     """
     Computes the conditional response latency (lag-CRL): the mean

@@ -7,7 +7,8 @@ import numpy as np
 from .analysis.analysis import analyze
 from .plot import plot
 from .helpers import (list2pd, default_dist_funcs, crack_egg, fill_missing,
-                      merge_pres_feats, df2list, times2df, TIME_FIELDS)
+                      merge_pres_feats, df2list, times2df, TIME_FIELDS,
+                      expand_listgroup)
 
 class Egg(object):
     """
@@ -50,10 +51,18 @@ class Egg(object):
         the key and a value of the following types: string, int, float, list, array.
 
     dist_funcs : dict (optional)
-        A dictionary of custom distance functions for stimulus features. Each
-        key should be the name of a feature and each value should be a string
-        representation of an inline distance function
-        (e.g. `dist_funcs['feature_n'] = 'lambda a, b: abs(a-b)''`)
+        A dictionary of distance functions for stimulus features. Each key
+        should be the name of a feature and each value one of: the name of
+        one of quail's distance functions ('match', 'euclidean' or
+        'correlation'); the name of a metric of
+        scipy.spatial.distance.cdist (e.g. 'cosine'); or a function
+        `f(a, b)` that returns the distance between two values of the
+        feature as a number (e.g. `dist_funcs['feature_n'] = lambda a, b:
+        abs(a - b)`).  Strings are only looked up as names, never evaluated
+        as code.  Features without an entry get a default: 'match' for text
+        and 'euclidean' for numbers and vectors (see `reset_dist_funcs`).
+        An egg whose dist_funcs holds a function cannot be saved with
+        `Egg.save`: use a name, or set the function again after loading.
 
     meta : dict (optional)
         Meta data about the study (i.e. version, description, date, etc.) can be saved here.
@@ -65,9 +74,13 @@ class Egg(object):
     subjname : string (optional)
         Name of the subject grouping variable. Default is 'Subject'.
 
-    listgroup : list of strings or ints (optional)
+    listgroup : list of strings or ints, list of such lists, or dict (optional)
         String/int variables indicating how to group over list.  Must be
-        the length of the number of lists
+        the length of the number of lists; or one such list of labels per
+        subject; or, for counterbalanced designs, a dictionary
+        {'cbs': [labels of order 0, labels of order 1, ...], 'subj_cb':
+        [number of the order of each subject]}, which is stored as one list
+        of labels per subject.
 
     listname : string (optional)
         Name of the list grouping variable. Default is 'List'.
@@ -199,6 +212,8 @@ class Egg(object):
             self.n_subjects = len(self.pres.index.levels[0].values)
             self.n_lists = len(self.pres.index.levels[1].values)
             self.list_length = len(self.pres.columns)
+            self.listgroup = expand_listgroup(listgroup, self.n_subjects,
+                                              self.n_lists)
 
             if meta is None:
                 self.meta = {}
@@ -273,6 +288,8 @@ class Egg(object):
         self.n_subjects = len(self.pres.index.levels[0].values)
         self.n_lists = len(self.pres.index.levels[1].values)
         self.list_length = len(self.pres.columns)
+        self.listgroup = expand_listgroup(listgroup, self.n_subjects,
+                                          self.n_lists)
 
         if meta is None:
             self.meta = {}
@@ -312,6 +329,27 @@ class Egg(object):
                            onsets.iloc[row, col], offsets.iloc[row, col]))
             setattr(self, kind + '_onsets', onsets)
             setattr(self, kind + '_offsets', offsets)
+
+    def reset_dist_funcs(self):
+        """
+        Restores the default distance function of every feature
+
+        The defaults are inferred from the first presented item, as when an
+        egg is made without dist_funcs: 'match' for features that are text,
+        'euclidean' for features that are numbers or vectors of numbers.
+        Any distance function set by hand is replaced.
+
+        Returns
+        ----------
+        dist_funcs : dict
+            The egg's new dist_funcs (feature -> name of distance function)
+        """
+        first = self.pres.iloc[0, 0] if self.pres.size > 0 else None
+        if isinstance(first, dict):
+            self.dist_funcs = default_dist_funcs(None, first)
+        else:
+            self.dist_funcs = {}
+        return self.dist_funcs
 
     def get_pres_items(self):
         """
@@ -439,7 +477,27 @@ class Egg(object):
         compression : str
             options: https://joblib.readthedocs.io/en/latest/generated/joblib.dump.html
 
+        Raises
+        ----------
+        ValueError
+            If a distance function in dist_funcs is a function rather than
+            a name.  Functions are not written to egg files (a file that
+            holds one could not be read back reliably, and reading it would
+            run code).  Use the name of a distance function, or save the egg
+            with named distance functions and set the function again after
+            loading.
+
         """
+
+        for feature, spec in (self.dist_funcs or {}).items():
+            if not isinstance(spec, (str, bytes)):
+                raise ValueError(
+                    'Cannot save this egg: the distance function of feature '
+                    '%r is a function (%r), and functions are not written to '
+                    'egg files. Set egg.dist_funcs[%r] to the name of a '
+                    'distance function (e.g. with egg.reset_dist_funcs()) '
+                    'before saving, and set your function again after '
+                    'loading.' % (feature, spec, feature))
 
         # put egg vars into a dict
         egg = {
@@ -596,6 +654,51 @@ class FriedEgg(object):
 
     def plot(self, **kwargs):
         return plot(self, **kwargs)
+
+    def summary(self, by=None):
+        """
+        Mean, standard deviation, standard error and count of each column
+
+        The statistics are computed across the rows of `data` (one row per
+        subject group and list group), without changing `data`.
+
+        Parameters
+        ----------
+        by : str, int or None
+            None (default): every row of `data` is one observation.
+            'Subject' or 'List' (or the name of that index level if it was
+            renamed with subjname/listname, or its number, 0 or 1): the rows
+            are first averaged within each value of that level, skipping
+            NaN, so that each subject (or each list) is one observation.
+            Use by='Subject' for statistics across subjects.
+
+        Returns
+        ----------
+        summary : pandas.DataFrame
+            One column per column of `data` and the rows 'mean', 'std' (the
+            sample standard deviation, ddof=1), 'sem' (std divided by the
+            square root of count) and 'count' (the number of observations
+            that are not NaN).  NaN values are skipped; 'std' and 'sem' are
+            NaN where there are fewer than two observations.
+        """
+        data = self.data
+        if by is not None:
+            names = list(data.index.names)
+            if by in names:
+                level = names.index(by)
+            elif by in ('Subject', 'List'):
+                level = ('Subject', 'List').index(by)
+            elif by in (0, 1) and not isinstance(by, bool):
+                level = by
+            else:
+                raise ValueError("by must be None, 'Subject', 'List' or the "
+                                 "name of an index level of the data (%s), "
+                                 "got %r" % (', '.join(repr(n) for n in names), by))
+            data = data.groupby(level=level, sort=False).mean()
+        count = data.count()
+        std = data.std(ddof=1)
+        return pd.DataFrame([data.mean(), std, std / np.sqrt(count), count],
+                            index=['mean', 'std', 'sem', 'count'])
 
     def get_data(self):
         """

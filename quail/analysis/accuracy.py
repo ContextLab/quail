@@ -2,8 +2,8 @@ import numpy as np
 from .recmat import recall_matrix, list_lengths
 from ..helpers import nanmean
 
-def accuracy_helper(egg, match='exact', distance='euclidean',
-                    features=None):
+def accuracy_helper(egg, match='exact', distance=None,
+                    features=None, posgroup=None):
     """
     Computes proportion of words recalled
 
@@ -24,15 +24,29 @@ def accuracy_helper(egg, match='exact', distance='euclidean',
         weights are derived from the similarity between the recalled item and
         each presented item.
 
-    distance : str
+    distance : None, str, callable or dict
         The distance function used to compare presented and recalled items.
-        Applies only to 'best' and 'smooth' matching approaches.  Can be any
-        distance function supported by numpy.spatial.distance.cdist.
+        Applies only to 'best' and 'smooth' matching approaches.  None
+        (default) uses the egg's own distance function for each feature
+        (egg.dist_funcs); a single distance is used for all features; a
+        dictionary feature -> distance replaces the egg's distance function
+        for those features.  See quail.distance.get_distance for what a
+        distance can be.
+
+    posgroup : list or None
+        One label per presentation position.  If given, accuracy is computed
+        separately for each group of positions: of the items presented at
+        the positions with that label, the proportion that was recalled (the
+        whole recall list counts, whatever the output position).  For
+        'smooth' matching it is the mean of the smoothed recall matrix over
+        the group's positions.  A list that is too short to have any item of
+        a group gets NaN for it.
 
     Returns
     ----------
     prop_recalled : numpy array
-      proportion of words recalled
+      proportion of words recalled: one value, or one value per position
+      group in order of first appearance in posgroup
 
     """
 
@@ -45,6 +59,26 @@ def accuracy_helper(egg, match='exact', distance='euclidean',
     if match == 'exact':
         opts.update({'features' : 'item'})
     recmat = recall_matrix(egg, **opts)
+
+    if posgroup is not None:
+        posgroup = list(posgroup)
+        if match not in ['exact', 'best', 'smooth']:
+            raise ValueError('Match must be set to exact, best or smooth.')
+        groups = list(dict.fromkeys(posgroup))
+        result = np.full((len(recmat), len(groups)), np.nan)
+        for row, (lst, n) in enumerate(zip(recmat, list_lengths(egg))):
+            recalled = set(np.unique(lst[~np.isnan(lst)]).tolist())
+            for col, group in enumerate(groups):
+                # presentation positions (1-indexed) of the group's items
+                positions = [i + 1 for i, label in enumerate(posgroup)
+                             if label == group and i < n]
+                if len(positions) == 0:
+                    continue
+                if match == 'smooth':
+                    result[row, col] = np.mean([np.ravel(lst[i - 1])[0] for i in positions])
+                else:
+                    result[row, col] = len(recalled.intersection(positions)) / len(positions)
+        return nanmean(result, axis=0)
 
     if match in ['exact', 'best']:
         result = [acc(lst, n) for lst, n in zip(recmat, list_lengths(egg))]

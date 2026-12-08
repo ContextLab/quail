@@ -9,7 +9,7 @@ from .egg import Egg
 from .helpers import parse_egg, shuffle_egg
 from .analysis.analysis import _analyze_chunk
 from .analysis.clustering import fingerprint_helper
-from .distance import dist_funcs as builtin_dist_funcs
+from .distance import get_distance
 
 # reordering methods and strategies understood by OptimalPresenter.order
 ORDER_METHODS = ['permute', 'stick', 'best_stick', 'best_choice', 'random']
@@ -791,7 +791,7 @@ def compute_distances_dict(egg):
 
             # for each feature in dist_funcs
             for feature in dist_funcs:
-                distances[item1][item2][feature] = builtin_dist_funcs[dist_funcs[feature]](features_list[idx1][feature],features_list[idx2][feature])
+                distances[item1][item2][feature] = get_distance(dist_funcs[feature])(features_list[idx1][feature],features_list[idx2][feature])
 
     # the same distances as arrays (see _DistanceDict)
     try:

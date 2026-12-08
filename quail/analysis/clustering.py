@@ -3,11 +3,12 @@ from joblib import Parallel, delayed
 from scipy.spatial.distance import cdist
 from ..distance import dist_funcs as distdict
 from .. import distance as _distance
+from ..distance import get_distance, feature_distances
 from ..helpers import nanmean
 
 
 def fingerprint_helper(egg, permute=False, n_perms=1000,
-                       match='exact', distance='euclidean', features=None,
+                       match='exact', distance=None, features=None,
                        parallel=False, n_jobs=-1, random_state=None):
     """
     Computes clustering along a set of feature dimensions
@@ -35,10 +36,13 @@ def fingerprint_helper(egg, permute=False, n_perms=1000,
         egg's distance function for that feature), so recalled items need
         that feature.
 
-    distance : str
-        Not used by this analysis: every feature is compared with its own
-        distance function (egg.dist_funcs).  Accepted so that all analyses
-        can be called the same way.
+    distance : None, str, callable or dict
+        The distance function of each feature.  None (default): every
+        feature is compared with the egg's own distance function for it
+        (egg.dist_funcs).  A single distance (anything
+        quail.distance.get_distance accepts): used for all features.  A
+        dictionary feature -> distance: replaces the egg's distance function
+        for those features only.
 
     features : str or list
         Feature, or list of features, to analyze. If None, uses all
@@ -86,7 +90,9 @@ def fingerprint_helper(egg, permute=False, n_perms=1000,
     else:
         seeds = [None] * len(rows)
 
-    args = [(pres, rec, features, egg.dist_funcs, distdict, permute, n_perms,
+    dist_funcs = feature_distances(egg.dist_funcs, distance)
+
+    args = [(pres, rec, features, dist_funcs, distdict, permute, n_perms,
              match, seed) for (pres, rec), seed in zip(rows, seeds)]
 
     if parallel and len(rows) > 1:
@@ -159,7 +165,7 @@ def _list_weights(pres_cells, rec_cells, features, dist_funcs, distdict_module,
         cells = [cell for cell in pres_cells if feature in cell]
         if len(cells) == 0:
             continue
-        metric = distdict_module[dist_funcs[feature]]
+        metric = _metric(dist_funcs, feature, distdict_module)
         p = _feature_matrix(cells, feature)
         distmat = _pairwise_distances(p, p, metric)
 
@@ -190,6 +196,18 @@ def _list_weights(pres_cells, rec_cells, features, dist_funcs, distdict_module,
             weights[fdx] = (np.sum(perms < real) + 0.5 * np.sum(perms == real)) / len(perms)
 
     return weights
+
+
+def _metric(dist_funcs, feature, distdict_module):
+    """The distance function of a feature, from its entry in dist_funcs"""
+    try:
+        spec = dist_funcs[feature]
+    except KeyError:
+        raise ValueError('No distance function for feature %r: add it to '
+                         'egg.dist_funcs or pass distance=' % (feature,)) from None
+    if isinstance(spec, str) and spec in distdict_module:
+        return distdict_module[spec]
+    return get_distance(spec)
 
 
 def _feature_matrix(cells, feature):
@@ -225,8 +243,19 @@ def _pairwise_distances(a, b, metric):
     except Exception:
         fast = None
     if fast is None:
+        # a scipy metric resolved by quail.distance.get_distance
+        metric = getattr(metric, 'cdist_metric', metric)
+        if (callable(metric) and metric not in _QUAIL_METRICS and a.ndim == 2
+                and b.ndim == 2 and a.shape[1] == 1 and b.shape[1] == 1):
+            # a user's function of two feature values: for a feature with
+            # one value per item it gets the two values, not arrays of one
+            return np.array([[float(np.squeeze(metric(x, y))) for y in b[:, 0]]
+                             for x in a[:, 0]], dtype=float).reshape(len(a), len(b))
         return cdist(a, b, metric)
     return fast
+
+
+_QUAIL_METRICS = (_distance.match, _distance.euclidean, _distance.correlation)
 
 
 def _same_width(a, b):

@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 
+import time
 import warnings
 import pandas as pd
 import numpy as np
@@ -166,7 +167,12 @@ def format2tidy(df, subjname, listname, subjgroup, analysis=None, position=0):
     first index level of `df`), `listname` (the second index level), the
     value (named after the analysis), `subjname` (the subject's label in
     `subjgroup`) and, depending on the analysis, 'Position', 'Feature' or
-    'Output transition'.  For the 'irt' and 'lagcrl' analyses the value
+    'Output transition'.  For 'accuracy' computed for groups of positions
+    (the posgroup argument of quail.analyze, one column of `df` per group)
+    the extra column is 'Position group'; for 'precision' and
+    'distinctiveness' (one column of `df` per feature) the value column is
+    'Precision' or 'Distinctiveness' and the extra column is 'Feature'.  For
+    the 'irt' and 'lagcrl' analyses the value
     column is 'Inter-response time (s)'; the extra column is 'Output
     transition' for 'irt' (1 for the time between the first and second
     response, and so on) and 'Position' (the lag) for 'lagcrl', as for
@@ -185,6 +191,8 @@ def format2tidy(df, subjname, listname, subjgroup, analysis=None, position=0):
         'temporal' : 'Temporal clustering score',
         'irt' : 'Inter-response time (s)',
         'lagcrl' : 'Inter-response time (s)',
+        'precision' : 'Precision',
+        'distinctiveness' : 'Distinctiveness',
     }
     melted_df = pd.melt(df.T)
     # the columns are taken by position: after melting, the first two are
@@ -210,6 +218,11 @@ def format2tidy(df, subjname, listname, subjgroup, analysis=None, position=0):
         extra = 'Position'
         base = list(range(int(-len(df.columns.values)/2),int(len(df.columns.values)/2)+1))
     elif analysis in ['fingerprint', 'fingerprint_temporal']:
+        extra, base = 'Feature', list(df.columns.values)
+    elif analysis == 'accuracy' and len(df.columns) > 1:
+        # accuracy for groups of presentation positions (posgroup)
+        extra, base = 'Position group', list(df.columns.values)
+    elif analysis in ['precision', 'distinctiveness']:
         extra, base = 'Feature', list(df.columns.values)
 
     value_name = value_names[analysis]
@@ -365,6 +378,49 @@ def is_nested_group(group):
         return False
     return all(isinstance(el, (list, tuple, np.ndarray)) for el in group)
 
+def _sliced_fields(egg, subjects, lists):
+    """
+    The grouping variables, names, distance functions and meta data of the
+    part of an egg that holds the given subjects and lists (as keyword
+    arguments for Egg)
+    """
+    fields = {}
+
+    # Preserve listgroup if it exists
+    if hasattr(egg, 'listgroup') and egg.listgroup is not None:
+        # Get list indices for slicing listgroup
+        all_lists = egg.pres.index.levels[1].values.tolist()
+        list_indices = [all_lists.index(l) for l in lists]
+        all_subjects = egg.pres.index.levels[0].values.tolist()
+        if is_nested_group(egg.listgroup):
+            # one list of labels per subject: slice subjects, then lists
+            sliced_listgroup = []
+            for sub in subjects:
+                sub_idx = all_subjects.index(sub)
+                if sub_idx < len(egg.listgroup):
+                    sub_listgroup = egg.listgroup[sub_idx]
+                    sliced_listgroup.append([sub_listgroup[i] for i in list_indices if i < len(sub_listgroup)])
+        else:
+            # flat form: one label per list, shared by all subjects
+            sliced_listgroup = [egg.listgroup[i] for i in list_indices if i < len(egg.listgroup)]
+        if sliced_listgroup:
+            fields['listgroup'] = sliced_listgroup
+
+    # Preserve other optional fields
+    if hasattr(egg, 'listname') and egg.listname is not None:
+        fields['listname'] = egg.listname
+    if hasattr(egg, 'subjgroup') and egg.subjgroup is not None:
+        # Slice subjgroup for selected subjects
+        all_subjects = egg.pres.index.levels[0].values.tolist()
+        fields['subjgroup'] = [egg.subjgroup[all_subjects.index(s)] for s in subjects if all_subjects.index(s) < len(egg.subjgroup)]
+    if hasattr(egg, 'subjname') and egg.subjname is not None:
+        fields['subjname'] = egg.subjname
+    if hasattr(egg, 'dist_funcs') and egg.dist_funcs is not None:
+        fields['dist_funcs'] = egg.dist_funcs
+    if hasattr(egg, 'meta') and egg.meta is not None:
+        fields['meta'] = egg.meta
+    return fields
+
 def crack_egg(egg, subjects=None, lists=None):
     '''
     Takes an egg and returns a subset of the subjects or lists
@@ -416,39 +472,7 @@ def crack_egg(egg, subjects=None, lists=None):
         features = egg.features.loc[idx[subjects,lists],egg.features.columns]
         opts['features'] = [features.loc[sub,:].values.tolist() for sub in subjects]
 
-    # Preserve listgroup if it exists
-    if hasattr(egg, 'listgroup') and egg.listgroup is not None:
-        # Get list indices for slicing listgroup
-        all_lists = egg.pres.index.levels[1].values.tolist()
-        list_indices = [all_lists.index(l) for l in lists]
-        all_subjects = egg.pres.index.levels[0].values.tolist()
-        if is_nested_group(egg.listgroup):
-            # one list of labels per subject: slice subjects, then lists
-            sliced_listgroup = []
-            for sub in subjects:
-                sub_idx = all_subjects.index(sub)
-                if sub_idx < len(egg.listgroup):
-                    sub_listgroup = egg.listgroup[sub_idx]
-                    sliced_listgroup.append([sub_listgroup[i] for i in list_indices if i < len(sub_listgroup)])
-        else:
-            # flat form: one label per list, shared by all subjects
-            sliced_listgroup = [egg.listgroup[i] for i in list_indices if i < len(egg.listgroup)]
-        if sliced_listgroup:
-            opts['listgroup'] = sliced_listgroup
-
-    # Preserve other optional fields
-    if hasattr(egg, 'listname') and egg.listname is not None:
-        opts['listname'] = egg.listname
-    if hasattr(egg, 'subjgroup') and egg.subjgroup is not None:
-        # Slice subjgroup for selected subjects
-        all_subjects = egg.pres.index.levels[0].values.tolist()
-        opts['subjgroup'] = [egg.subjgroup[all_subjects.index(s)] for s in subjects if all_subjects.index(s) < len(egg.subjgroup)]
-    if hasattr(egg, 'subjname') and egg.subjname is not None:
-        opts['subjname'] = egg.subjname
-    if hasattr(egg, 'dist_funcs') and egg.dist_funcs is not None:
-        opts['dist_funcs'] = egg.dist_funcs
-    if hasattr(egg, 'meta') and egg.meta is not None:
-        opts['meta'] = egg.meta
+    opts.update(_sliced_fields(egg, subjects, lists))
 
     # recall and presentation times (eggs pickled whole by older versions
     # of quail do not have these attributes)
@@ -459,6 +483,158 @@ def crack_egg(egg, subjects=None, lists=None):
             opts[name] = [times.loc[sub,:].values.tolist() for sub in subjects]
 
     return Egg(pres=pres, rec=rec, **opts)
+
+def chunk_egg(egg, subjects, lists, rows=None):
+    """
+    The part of an egg that holds the given subjects and lists, as crack_egg
+    returns it, built without going through the Egg constructor
+
+    The analyses cut an egg into one small egg per group of subjects and
+    lists.  Building each of them with crack_egg (which turns the tables
+    into nested lists and back, and checks them again) used to take about
+    half of the time of an analysis.  This function slices the tables
+    directly.  The result has the same tables (re-indexed from 0, like a
+    cracked egg), times, distance functions, grouping variables and meta
+    data as crack_egg(egg, subjects, lists).  If the egg is not laid out in
+    the regular way this shortcut relies on, crack_egg is used.
+
+    Parameters
+    ----------
+    egg : quail.Egg
+        The egg to take a part of
+
+    subjects : list
+        Subject labels (first index level of egg.pres)
+
+    lists : list
+        List labels (second index level of egg.pres)
+
+    rows : dict, optional
+        (subject, list) -> row number in egg.pres, as made by
+        `{label: i for i, label in enumerate(egg.pres.index)}`.  Pass it
+        when taking many chunks of the same egg, so that it is made once.
+
+    Returns
+    ----------
+    new_egg : quail.Egg
+        The chunk.  Its cells are the same dictionaries as the egg's (not
+        copies), as with crack_egg.
+    """
+    from .egg import Egg
+
+    pres, rec = egg.pres, egg.rec
+    regular = (not hasattr(egg, 'features')
+               and isinstance(pres.index, pd.MultiIndex)
+               and rec.shape[0] == pres.shape[0] and pres.shape[1] > 0
+               and rec.shape[1] > 0 and pres.index.is_unique
+               and (rec.index is pres.index or rec.index.equals(pres.index)))
+    if regular:
+        if rows is None:
+            rows = {label: i for i, label in enumerate(pres.index)}
+        try:
+            take = [rows[(subj, lst)] for subj in subjects for lst in lists]
+        except (KeyError, TypeError):
+            regular = False
+    if regular and len(take) > 0:
+        first = pres.values[take[0], 0]
+        first_rec = rec.values[take[0], 0]
+        # the Egg constructor would add these keys to the cells
+        regular = (isinstance(first, dict) and 'item' in first
+                   and 'Temporal' in first and isinstance(first_rec, dict)
+                   and (not has_item(first_rec) or 'Temporal' in first_rec))
+    else:
+        regular = False
+    if not regular:
+        return crack_egg(egg, subjects, lists)
+
+    index = pd.MultiIndex.from_tuples(
+        [(si, li) for si in range(len(subjects)) for li in range(len(lists))],
+        names=['Subject', 'List'])
+
+    def cut(df):
+        return pd.DataFrame(df.values[take], index=index,
+                            columns=pd.RangeIndex(df.shape[1]))
+
+    new = Egg.__new__(Egg)
+    fields = _sliced_fields(egg, subjects, lists)
+    new.dist_funcs = default_dist_funcs(fields.get('dist_funcs'), first)
+    new.pres = cut(pres)
+    new.rec = cut(rec)
+    new.feature_names = [key for key in first if key in new.dist_funcs]
+    new.subjgroup = fields.get('subjgroup')
+    new.subjname = fields.get('subjname', 'Subject')
+    new.listgroup = fields.get('listgroup')
+    new.listname = fields.get('listname', 'List')
+    new.n_subjects = len(subjects)
+    new.n_lists = len(lists)
+    new.list_length = pres.shape[1]
+    new.meta = fields.get('meta', {})
+    new.date_created = time.strftime("%c")
+    for name in TIME_FIELDS:
+        times = getattr(egg, name, None)
+        setattr(new, name, None if times is None else cut(times).astype(float))
+    return new
+
+def expand_listgroup(listgroup, n_subjects, n_lists):
+    """
+    Expands the counterbalancing shortcut for listgroup
+
+    Parameters
+    ----------
+    listgroup : dict, list or None
+        A dictionary with the keys 'cbs' (one list of list labels for each
+        counterbalancing order) and 'subj_cb' (for each subject, the number
+        of the order that subject got, counted from 0), e.g.
+        `{'cbs': [['random']*4 + ['forward']*4, ['forward']*4 + ['random']*4],
+        'subj_cb': [0, 1, 1]}`.  Anything else is returned unchanged.
+
+    n_subjects : int
+        Number of subjects in the egg
+
+    n_lists : int
+        Number of lists per subject
+
+    Returns
+    ----------
+    listgroup : list of lists, or the argument
+        For a dictionary: one list of labels per subject (the nested form of
+        listgroup).
+
+    Raises
+    ----------
+    ValueError
+        If the dictionary does not have exactly the keys 'cbs' and
+        'subj_cb', if 'subj_cb' does not have one entry per subject, if an
+        entry is not the number of one of the orders, or if an order does
+        not have one label per list.
+    """
+    if not isinstance(listgroup, dict):
+        return listgroup
+    if set(listgroup) != {'cbs', 'subj_cb'}:
+        raise ValueError("A listgroup dictionary must have the keys 'cbs' "
+                         "(the list labels of each counterbalancing order) "
+                         "and 'subj_cb' (the order of each subject), got %s"
+                         % (sorted(str(k) for k in listgroup),))
+    cbs = [list(labels) for labels in listgroup['cbs']]
+    subj_cb = list(listgroup['subj_cb'])
+    if len(subj_cb) != n_subjects:
+        raise ValueError("listgroup['subj_cb'] must have one entry per "
+                         "subject (%d), got %d" % (n_subjects, len(subj_cb)))
+    for i, labels in enumerate(cbs):
+        if len(labels) != n_lists:
+            raise ValueError("listgroup['cbs'][%d] must have one label per "
+                             "list (%d), got %d" % (i, n_lists, len(labels)))
+    nested = []
+    for subject, order in enumerate(subj_cb):
+        is_index = (isinstance(order, (int, np.integer))
+                    and not isinstance(order, (bool, np.bool_)))
+        if not is_index or not 0 <= order < len(cbs):
+            raise ValueError("listgroup['subj_cb'][%d] is %r, but must be "
+                             "the number of one of the %d counterbalancing "
+                             "orders in listgroup['cbs'] (0 to %d)"
+                             % (subject, order, len(cbs), len(cbs) - 1))
+        nested.append(list(cbs[order]))
+    return nested
 
 def df2list(df):
     """

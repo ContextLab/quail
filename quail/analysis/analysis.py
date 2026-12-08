@@ -2,13 +2,17 @@
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
-from ..helpers import is_nested_group
+from ..helpers import is_nested_group, chunk_egg, expand_listgroup
+from ..distance import feature_distances
 from .accuracy import accuracy_helper
 from .spc import spc_helper
 from .pnr import pnr_helper
 from .lagcrp import lagcrp_helper
 from .clustering import fingerprint_helper
 from .irt import irt_helper, lagcrl_helper
+from .custom import custom_helper
+from .naturalistic import (precision_helper, distinctiveness_helper,
+                           vector_features)
 
 analyses = {
     'accuracy' : accuracy_helper,
@@ -19,22 +23,27 @@ analyses = {
     'fingerprint' : fingerprint_helper,
     'temporal' : fingerprint_helper,
     'irt' : irt_helper,
-    'lagcrl' : lagcrl_helper
+    'lagcrl' : lagcrl_helper,
+    'precision' : precision_helper,
+    'distinctiveness' : distinctiveness_helper,
+    'custom' : custom_helper
 }
 
 # main analysis function
 def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
             listname=None, analysis=None, position=0, permute=False,
             n_perms=1000, parallel=False, match='exact',
-            distance='euclidean', features=None, ts=None, n_jobs=-1,
-            irt_from='onset'):
+            distance=None, features=None, ts=None, n_jobs=-1,
+            irt_from='onset', posgroup=None, analysis_function=None,
+            **kwargs):
     """
     General analysis function that groups data by subject/list number and performs analysis.
 
     Parameters
     ----------
-    egg : Egg data object
-        The data to be analyzed
+    egg : Egg data object, or list of Eggs
+        The data to be analyzed.  For a list of eggs the result is a list
+        with one entry per egg (see Returns).
 
     subjgroup : list of strings or ints
         String/int variables indicating how to group over subjects.  Must be
@@ -46,7 +55,7 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         Name of the subject grouping variable.  If None (default), the egg's
         subjname is used ('Subject' unless it was changed).
 
-    listgroup : list of strings or ints, or list of such lists
+    listgroup : list of strings or ints, list of such lists, or dict
         String/int variables indicating how to group over list.  Either one
         label per list, shared by all subjects (e.g. [1, 1, 2, 2]), or one
         such list of labels per subject (e.g. [[1, 1, 2, 2], [2, 2, 1, 1]]).
@@ -55,13 +64,41 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         its own group.  When subjects are grouped with subjgroup, the
         subjects of one group must share the same list labels.
 
+        For counterbalanced designs the per-subject labels can be given as
+        a dictionary with the keys 'cbs' (the list labels of each
+        counterbalancing order) and 'subj_cb' (for each subject, the number
+        of the order that subject got, counted from 0), e.g.
+        {'cbs': [['random']*4 + ['forward']*4, ['forward']*4 + ['random']*4],
+        'subj_cb': [0, 1, 1, 0]}.
+
     listname : string
         Name of the list grouping variable.  If None (default), the egg's
         listname is used ('List' unless it was changed).
 
-    analysis : string
+    analysis : string, callable, or list of these
         This is the analysis you want to run.  Can be accuracy, spc, pfr,
-        pnr, lagcrp, temporal, fingerprint, irt or lagcrl.
+        pnr, lagcrp, temporal, fingerprint, irt, lagcrl, precision,
+        distinctiveness or custom.  A list of analyses gives a list of
+        results (see Returns).
+
+        A function (or 'custom' together with analysis_function) runs your
+        own analysis: the function is called once per list with an Egg
+        holding that one list of one subject, followed by any extra keyword
+        arguments given to analyze.  It must return a number or a
+        one-dimensional sequence of numbers of the same length for every
+        list.  The results are averaged over the lists of each list group
+        and subject group (skipping NaN), like those of the other analyses.
+
+        'precision' and 'distinctiveness' are for eggs whose presented and
+        recalled items carry a vector feature (e.g. the topic vectors of
+        quail.load_example_data('naturalistic')), and follow Heusser,
+        Fitzpatrick & Manning (2021, Nature Human Behaviour).  Each recalled
+        item is correlated with every presented item.  Precision is the
+        mean over recalled items of the highest correlation (averaged with
+        Fisher's z transformation); distinctiveness is the mean over
+        recalled items of the highest correlation after z-scoring each
+        recalled item's correlations across the presented items.  The
+        result has one column per feature.
 
         The last two need an egg with recall times (rec_onsets) and give
         times in seconds.  'irt' is the inter-response time by output
@@ -106,10 +143,20 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         weights are derived from the similarity between the recalled item and
         each presented item.
 
-    distance : str
-        The distance function used to compare presented and recalled items.
-        Applies only to 'best' and 'smooth' matching approaches.  Can be any
-        distance function supported by numpy.spatial.distance.cdist.
+    distance : None, str, callable or dict
+        The distance function(s) used to compare items along their
+        features: in the fingerprint and temporal analyses, in the
+        precision and distinctiveness analyses, and for 'best' and 'smooth'
+        matching in the other analyses.  None (default): each feature is
+        compared with the egg's own distance function for it
+        (egg.dist_funcs).  A single distance: it is used for all features.
+        A dictionary feature -> distance: it replaces the egg's distance
+        function for those features only.  A distance is the name of one of
+        quail's distance functions ('match', 'euclidean', 'correlation'),
+        the name of a metric of scipy.spatial.distance.cdist, or a function
+        f(a, b) that returns a number (see quail.distance.get_distance).
+        For the precision and distinctiveness analyses None means
+        'correlation'.
 
     features : str or list of str
         Feature(s) to use: the features to compute clustering for
@@ -134,19 +181,80 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         silent gap between them; the egg must then have recall offset times
         (rec_offsets).  For these two analyses match must be 'exact'.
 
+    posgroup : list of strings or ints
+        Optional argument for the accuracy analysis: one label per
+        presentation position (its length must be the list length).
+        Accuracy is then computed separately for each group of positions,
+        e.g. posgroup=['start']*3 + ['middle']*10 + ['end']*3 gives the
+        columns 'start', 'middle' and 'end' (in order of first appearance):
+        the proportion of the items presented at those positions that was
+        recalled.  Only the presented items are restricted; all recalls of
+        the list count.
+
+    analysis_function : callable
+        The function to run for analysis='custom' (the same as passing the
+        function as analysis).
+
+    **kwargs
+        Extra keyword arguments for a custom analysis function.  Not
+        accepted for the other analyses.
+
     Returns
     ----------
-    result : quail.FriedEgg
-        Class instance containing the analysis results
+    result : quail.FriedEgg, or list
+        Class instance containing the analysis results.  If egg is a list
+        of eggs or analysis is a list of analyses, a list of results in the
+        same order; if both are lists, a list with one entry per egg, each
+        a list with one result per analysis.
 
     """
+    if isinstance(egg, (list, tuple)) or isinstance(analysis, (list, tuple)):
+        args = dict(subjgroup=subjgroup, listgroup=listgroup,
+                    subjname=subjname, listname=listname, position=position,
+                    permute=permute, n_perms=n_perms, parallel=parallel,
+                    match=match, distance=distance, features=features, ts=ts,
+                    n_jobs=n_jobs, irt_from=irt_from, posgroup=posgroup,
+                    analysis_function=analysis_function, **kwargs)
+        if isinstance(egg, (list, tuple)):
+            return [analyze(e, analysis=analysis, **args) for e in egg]
+        return [analyze(egg, analysis=a, **args) for a in analysis]
+
     if analysis is None:
         raise ValueError('You must pass an analysis type.')
+
+    if callable(analysis):
+        if analysis_function is not None and analysis_function is not analysis:
+            raise ValueError('Pass the custom analysis function once: either '
+                             'as analysis or as analysis_function')
+        analysis, analysis_function = 'custom', analysis
 
     if analysis not in analyses.keys():
         raise ValueError('Analysis not recognized. Choose one of the following: '
                         'accuracy, spc, pfr, pnr, lagcrp, fingerprint, '
-                        'temporal, irt, lagcrl')
+                        'temporal, irt, lagcrl, precision, distinctiveness, '
+                        'custom (or pass a function)')
+
+    if analysis == 'custom':
+        if not callable(analysis_function):
+            raise ValueError("analysis='custom' needs analysis_function: a "
+                             "function that takes an Egg holding one list")
+    else:
+        if analysis_function is not None:
+            raise ValueError("analysis_function is only used with "
+                             "analysis='custom', got analysis=%r" % (analysis,))
+        if kwargs:
+            raise TypeError('analyze() got unexpected keyword argument(s): '
+                            + ', '.join(sorted(kwargs)))
+
+    if posgroup is not None:
+        if analysis != 'accuracy':
+            raise NotImplementedError("posgroup is only supported for the "
+                                      "'accuracy' analysis, got %r" % (analysis,))
+        posgroup = list(posgroup)
+        if len(posgroup) != egg.list_length:
+            raise ValueError('posgroup must have one label per presentation '
+                             'position (%d), got %d'
+                             % (egg.list_length, len(posgroup)))
 
     from ..egg import FriedEgg
 
@@ -163,9 +271,22 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
     listgroup = resolve(listgroup, 'listgroup')
     subjname = resolve(subjname, 'subjname', 'Subject')
     listname = resolve(listname, 'listname', 'List')
+    listgroup = expand_listgroup(listgroup, len(egg.pres.index.levels[0]),
+                                 len(egg.pres.index.levels[1]))
 
-    if features is None:
+    natural = analysis in ['precision', 'distinctiveness']
+    if natural:
+        if features is None:
+            features = vector_features(egg)
+        elif isinstance(features, (str, bytes)):
+            features = [features]
+        if distance is None:
+            distance = 'correlation'
+    elif features is None:
         features = egg.feature_names
+
+    # checks the distance(s); what each feature uses is worked out per chunk
+    feature_distances(getattr(egg, 'dist_funcs', None), distance)
 
     opts = {
         'subjgroup' : subjgroup,
@@ -196,10 +317,21 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
     if analysis == 'irt':
         # the same columns for every chunk of the egg
         opts.update({'n_transitions' : max(egg.rec.shape[1] - 1, 0)})
+    if posgroup is not None:
+        opts.update({'posgroup' : posgroup,
+                     'columns' : list(dict.fromkeys(posgroup))})
+    if natural:
+        opts.update({'columns' : list(features)})
+    meta = None
+    if analysis == 'custom':
+        opts.update({'analysis_function' : analysis_function,
+                     'function_kwargs' : kwargs})
+        meta = {'analysis_function' : getattr(analysis_function, '__name__',
+                                              repr(analysis_function))}
 
     return FriedEgg(data=_analyze_chunk(egg, **opts), analysis=analysis,
                     list_length=egg.list_length, n_lists=egg.n_lists,
-                    n_subjects=egg.n_subjects, position=position)
+                    n_subjects=egg.n_subjects, position=position, meta=meta)
 
 def _is_unset(value):
     """True for None and for an empty grouping list"""
@@ -226,7 +358,7 @@ def _run_chunk(analysis, egg, kwargs):
 def _analyze_chunk(data, subjgroup=None, subjname='Subject', listgroup=None,
                    listname='List', analysis=None, analysis_type=None,
                    pass_features=False, features=None, parallel=False,
-                   n_jobs=-1, **kwargs):
+                   n_jobs=-1, columns=None, **kwargs):
     """
     Private function that groups data by subject/list number and performs
     analysis for a chunk of data.
@@ -323,8 +455,9 @@ def _analyze_chunk(data, subjgroup=None, subjname='Subject', listgroup=None,
     parallel_chunks = bool(parallel) and len(chunks) > 1
 
     jobs = []
+    rows = {label: i for i, label in enumerate(data.pres.index)}
     for subj, lst in chunks:
-        s = data.crack(lists=listdict[subj][lst], subjects=subjdict[subj])
+        s = chunk_egg(data, subjdict[subj], listdict[subj][lst], rows=rows)
         opts = dict(features=features, **kwargs)
         if is_clustering:
             opts.update({'parallel' : bool(parallel) and not parallel_chunks,
@@ -344,7 +477,17 @@ def _analyze_chunk(data, subjgroup=None, subjname='Subject', listgroup=None,
     for (subj, lst), result in zip(chunks, results):
         index = pd.MultiIndex.from_arrays([[subj],[lst]], names=[subjname, listname])
         opts = dict()
-        if analysis_type == 'fingerprint':
+        if analysis_type == 'custom':
+            result = np.atleast_1d(result)
+            if len(result) != len(np.atleast_1d(results[0])):
+                raise ValueError(
+                    'The custom analysis function returned sequences of '
+                    'different lengths for different lists (%d and %d): it '
+                    'must return the same number of values for every list'
+                    % (len(np.atleast_1d(results[0])), len(result)))
+        if columns is not None:
+            opts.update({'columns' : columns})
+        elif analysis_type == 'fingerprint':
             opts.update({'columns' : features})
         elif analysis_type == 'irt':
             # one column per output transition, counted from 1

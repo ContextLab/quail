@@ -4,7 +4,7 @@ from .recmat import recall_matrix
 from ..helpers import nanmean
 
 
-def spc_helper(egg, match='exact', distance='euclidean',
+def spc_helper(egg, match='exact', distance=None,
                features=None):
     """
     Computes probability of a word being recalled (in the appropriate recall list), given its presentation position
@@ -22,10 +22,14 @@ def spc_helper(egg, match='exact', distance='euclidean',
         weights are derived from the similarity between the recalled item and
         each presented item.
 
-    distance : str
+    distance : None, str, callable or dict
         The distance function used to compare presented and recalled items.
-        Applies only to 'best' and 'smooth' matching approaches.  Can be any
-        distance function supported by numpy.spatial.distance.cdist.
+        Applies only to 'best' and 'smooth' matching approaches.  None
+        (default) uses the egg's own distance function for each feature
+        (egg.dist_funcs); a single distance is used for all features; a
+        dictionary feature -> distance replaces the egg's distance function
+        for those features.  See quail.distance.get_distance for what a
+        distance can be.
 
     Returns
     ----------
