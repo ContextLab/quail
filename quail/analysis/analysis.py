@@ -208,6 +208,12 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         a list with one result per analysis.
 
     """
+    # quail.analyze(egg, 'spc'): the second positional argument is subjgroup
+    # (kept for backward compatibility), but a subject grouping is always
+    # a list, so a string or a function there can only be the analysis
+    if analysis is None and (isinstance(subjgroup, str) or callable(subjgroup)):
+        analysis, subjgroup = subjgroup, None
+
     if isinstance(egg, (list, tuple)) or isinstance(analysis, (list, tuple)):
         args = dict(subjgroup=subjgroup, listgroup=listgroup,
                     subjname=subjname, listname=listname, position=position,

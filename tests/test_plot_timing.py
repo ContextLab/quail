@@ -568,3 +568,15 @@ def test_default_colours_and_no_change_of_global_state(grouped, analysis):
     assert colors == set(viridis[:2])
     assert sns.color_palette() == palette_before
     assert dict(matplotlib.rcParams) == rc_before
+
+
+def test_error_bands_are_the_same_on_every_draw(grouped):
+    """Bootstrapped error bands use a fixed seed unless seed= is passed"""
+    def band(**kwargs):
+        ax = quail.plot(grouped['irt'], **kwargs)
+        vertices = ax.collections[0].get_paths()[0].vertices.copy()
+        plt.close(ax.figure)
+        return vertices
+    first = band()
+    assert all(np.array_equal(first, band()) for _ in range(3))
+    assert not np.array_equal(first, band(seed=12345))

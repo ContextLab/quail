@@ -34,9 +34,6 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        # TEMPORARY: snoozy is not on PyPI yet. Delete the next line once
-        # it is (requirements.txt already asks for snoozy>=0.1.0).
-        pip install "snoozy @ git+https://github.com/ContextLab/snoozy@ef63e74"
         pip install torch --index-url https://download.pytorch.org/whl/cpu
         pip install ".[test,speech-decoding,efficient-learning,legacy]"
 
@@ -69,9 +66,6 @@ jobs:
       run: |
         python -m pip install --upgrade pip build
         python -m build
-        # TEMPORARY: snoozy is not on PyPI yet. Delete the next line once
-        # it is (requirements.txt already asks for snoozy>=0.1.0).
-        pip install "snoozy @ git+https://github.com/ContextLab/snoozy@ef63e74"
         pip install dist/*.whl pytest
 
     - name: Import and test outside the source tree

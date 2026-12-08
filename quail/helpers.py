@@ -75,6 +75,9 @@ def has_item(cell):
     item = cell['item']
     if item is None:
         return False
+    if isinstance(item, (list, tuple, np.ndarray)) and len(item) == 0:
+        # padding in some saved eggs is {'item': []}
+        return False
     return not (isinstance(item, (float, np.floating)) and np.isnan(item))
 
 def times2df(times, like, name):

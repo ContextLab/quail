@@ -370,3 +370,25 @@ def test_precision_and_distinctiveness_match_reference_code():
                        'List', list(range(17)), analysis='precision')
     assert list(tidy.columns) == ['Subject', 'List', 'Precision', 'Feature']
     assert set(tidy['Feature']) == {'topics'}
+
+
+def test_analysis_name_as_second_positional_argument():
+    """quail.analyze(egg, 'spc') means analysis='spc', not subjgroup='spc'"""
+    egg = quail.load_example_data('automatic')
+    by_position = quail.analyze(egg, 'spc')
+    by_keyword = quail.analyze(egg, analysis='spc')
+    assert by_position.analysis == 'spc'
+    assert by_position.get_data().equals(by_keyword.get_data())
+
+    def n_presented(list_egg):
+        return list_egg.pres.shape[1]
+    assert quail.analyze(egg, n_presented).analysis == 'custom'
+
+
+def test_empty_list_item_is_padding():
+    """A recall cell {'item': []} (padding in some saved eggs) is not an item"""
+    from quail.helpers import has_item
+    assert not has_item({'item': []})
+    assert not has_item({'item': np.array([])})
+    assert has_item({'item': 'cat'})
+    assert has_item({'item': 0})

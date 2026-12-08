@@ -9,7 +9,7 @@ from .helpers import format2tidy
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-from matplotlib.ticker import MaxNLocator
+from matplotlib.ticker import MaxNLocator, NullFormatter
 
 mpl.rcParams['pdf.fonttype'] = 42
 
@@ -44,7 +44,7 @@ DEFAULT_GRID_COLUMNS = 5
 QUAIL_PLOT_KWARGS = ['subjgroup', 'subjname', 'listgroup', 'listname',
                      'subjconds', 'listconds', 'plot_type', 'plot_style',
                      'title', 'legend', 'xlim', 'ylim', 'save_path', 'show',
-                     'ax', 'ncols', 'figsize']
+                     'ax', 'ncols', 'figsize', 'xlabel']
 
 # keywords whose value for ONE plot can already be a list. For a list of
 # FriedEggs these are given one per panel as a list of lists (see plot)
@@ -63,7 +63,17 @@ VALUE_COLUMNS = {'accuracy': ('Accuracy', 'Accuracy'),
                               'Temporal clustering score'),
                  'fingerprint': ('Clustering Score', 'Clustering score'),
                  'fingerprint_temporal': ('Clustering Score',
-                                          'Clustering score')}
+                                          'Clustering score'),
+                 'precision': ('Precision', 'Precision'),
+                 'distinctiveness': ('Distinctiveness', 'Distinctiveness')}
+
+# analyses with one score per feature (one column of the results each)
+FEATURE_ANALYSES = ['fingerprint', 'fingerprint_temporal', 'precision',
+                    'distinctiveness']
+
+# the columns of the tidy data of a custom analysis (built in this module)
+CUSTOM_VALUE = 'Value'
+CUSTOM_INDEX = 'Index'
 
 KDE_LINESTYLES = ['-', '--', ':', '-.']
 
@@ -78,7 +88,7 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
          listname='List', subjconds=None, listconds=None, plot_type=None,
          plot_style=None, title=None, legend=None, xlim=None, ylim=None,
          save_path=None, show=True, ax=None, ncols=None, figsize=None,
-         **kwargs):
+         xlabel=None, **kwargs):
     """
     General plot function that groups data by subject/list number and performs analysis.
 
@@ -128,8 +138,12 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         (the ``listgroup`` given to ``analyze``, or given here) will
         determine the plot grouping. If subject, the subject groupings (subjgroup) will
         determine the plot grouping. If split (accuracy, temporal and
-        fingerprint plots only), both the list groups and subjgroup will
-        determine the plot groupings. If grid, a figure with one small panel
+        fingerprint plots, precision and distinctiveness with one feature,
+        and custom analyses with one number per list), both the list groups
+        and subjgroup will determine the plot groupings ('split' raises a
+        ValueError for accuracy by position group and for precision and
+        distinctiveness with several features, whose x axis is taken by the
+        position groups or features). If grid, a figure with one small panel
         per subject is drawn: each panel is the 'list' plot of that
         subject's data with the subject id as its title, the panels share
         their axes, and an array of axes is returned (see ``ncols``,
@@ -142,19 +156,35 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         other value raises a ValueError.
 
     plot_style : string
-        Specifies the style of the plot.  This currently works only for
-        accuracy, temporal and fingerprint plots. The plot style can be bar
-        (default for accuracy and temporal plots), violin (default for
-        fingerprint plots), swarm or kde. 'kde' draws overlaid kernel
+        Specifies the style of the plot.  This works for accuracy, temporal,
+        fingerprint, precision and distinctiveness plots and for custom
+        analyses that return one number per list. The plot style can be bar
+        (default for accuracy, temporal and custom plots), violin (default
+        for fingerprint, precision and distinctiveness plots), swarm or kde.
+        Accuracy by position group (``posgroup`` of ``analyze``) is drawn
+        with the position groups on the x axis, in the order of the columns
+        of the results, and one colour per list group ('list') or subject
+        group ('subject'). Precision and distinctiveness are drawn like
+        fingerprints, with the features on the x axis, if there are several
+        features, and like accuracy if there is one (a single bar or violin
+        then has no tick label). A custom analysis is drawn like accuracy if
+        its function returned one number per list, and otherwise as lines
+        against the column labels of the results (like spc; the x axis is
+        labelled 'Index' unless ``xlabel`` is given); the y axis is
+        labelled with the name of the function. 'kde' draws overlaid kernel
         density curves of the scores over the rows of the FriedEgg (one row
-        per subject and list group): for fingerprints, one curve per feature
+        per subject and list group): for fingerprints (and accuracy by
+        position group, and precision and distinctiveness with several
+        features), one curve per feature or position group
         (and, if there are several list groups (plot_type='list') or subject
         groups (plot_type='subject'), one line style per group); for
-        accuracy and temporal results, one curve per list group ('list'),
+        the other results that plot_style applies to, one curve per list group ('list'),
         per subject group ('subject'), or per list group with one line style
         per subject group ('split'). 'kde' raises a ValueError for spc, pfr,
-        pnr, lagcrp, irt and lagcrl results, which are always drawn as
-        lines (for irt and lagcrl, so does any other plot_style; for the
+        pnr, lagcrp, irt and lagcrl results and for custom analyses with
+        several values per list, which are always drawn as
+        lines (for irt, lagcrl and custom analyses, so does any other
+        plot_style; for the
         others, bar, violin and swarm are ignored). Any other value raises
         a ValueError.
 
@@ -196,6 +226,12 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         numpy array) of axes of the same shape can be given; otherwise a new
         figure is made.
 
+    xlabel : string
+        Label of the x axis, instead of the one that the analysis gives it
+        (e.g. the meaning of the values of a custom analysis that returns
+        several values per list, whose x axis is labelled 'Index' by
+        default).
+
     ncols : int
         Number of columns of panels for plot_type='grid' (default: 5, or
         the number of subjects if that is smaller).
@@ -210,11 +246,12 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         that draws the plot, which passes the ones it does not use itself on
         to matplotlib:
 
-        - spc, pfr, pnr, lagcrp, irt and lagcrl results: ``seaborn.lineplot``
-        - plot_style='bar' (default for accuracy and temporal results):
-          ``seaborn.barplot``
-        - plot_style='violin' (default for fingerprint results):
-          ``seaborn.violinplot``
+        - spc, pfr, pnr, lagcrp, irt and lagcrl results, and custom
+          analyses with several values per list: ``seaborn.lineplot``
+        - plot_style='bar' (default for accuracy and temporal results and
+          for custom analyses with one number per list): ``seaborn.barplot``
+        - plot_style='violin' (default for fingerprint, precision and
+          distinctiveness results): ``seaborn.violinplot``
         - plot_style='swarm': ``seaborn.swarmplot``
         - plot_style='kde': ``seaborn.kdeplot``
 
@@ -268,7 +305,7 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
                        subjconds=subjconds, listconds=listconds,
                        plot_type=plot_type, plot_style=plot_style,
                        title=title, legend=legend, xlim=xlim, ylim=ylim,
-                       ax=ax)
+                       ax=ax, xlabel=xlabel)
         options.update(kwargs)
         return _plot_panels(results, options, save_path=save_path,
                             figsize=figsize)
@@ -278,13 +315,15 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
                           listname=listname, subjconds=subjconds, listconds=listconds,
                           plot_style=plot_style, title=title, legend=legend,
                           xlim=xlim, ylim=ylim, save_path=save_path, ax=ax,
-                          ncols=ncols, figsize=figsize, **kwargs)
+                          ncols=ncols, figsize=figsize, xlabel=xlabel,
+                          **kwargs)
 
     ax = _plot_one(results, subjgroup=subjgroup, subjname=subjname,
                    listgroup=listgroup, listname=listname,
                    subjconds=subjconds, listconds=listconds,
                    plot_type=plot_type, plot_style=plot_style, title=title,
-                   legend=legend, xlim=xlim, ylim=ylim, ax=ax, **kwargs)
+                   legend=legend, xlim=xlim, ylim=ylim, ax=ax, xlabel=xlabel,
+                   **kwargs)
 
     if save_path:
         _save(ax.figure, save_path)
@@ -297,43 +336,138 @@ def _save(fig, save_path):
         fig.savefig(save_path)
 
 
-def _seaborn_function(analysis, plot_style):
-    """The seaborn function that draws this analysis in this style."""
-    if analysis in LINE_ANALYSES:
+def _is_line_plot(results):
+    """True for results drawn as lines over positions, lags or indices."""
+    return (results.analysis in LINE_ANALYSES or
+            (results.analysis == 'custom' and results.data.shape[1] > 1))
+
+
+def _category(results):
+    """
+    The name of the tidy column on the x axis of results that have one score
+    per feature or position group (several columns), or None: 'Feature' for
+    fingerprints, and for precision and distinctiveness with more than one
+    feature; 'Position group' for accuracy by position group (posgroup).
+    """
+    several = results.data.shape[1] > 1
+    if results.analysis in ['fingerprint', 'fingerprint_temporal']:
+        return 'Feature'
+    if results.analysis in ['precision', 'distinctiveness'] and several:
+        return 'Feature'
+    if results.analysis == 'accuracy' and several:
+        return 'Position group'
+    return None
+
+
+def _value(results):
+    """The tidy column that holds the plotted value, and its axis label."""
+    if results.analysis == 'custom':
+        meta = getattr(results, 'meta', None) or {}
+        return CUSTOM_VALUE, str(meta.get('analysis_function') or 'Value')
+    return VALUE_COLUMNS[results.analysis]
+
+
+def _what(results):
+    """How these results are named in error messages."""
+    if results.analysis == 'accuracy' and results.data.shape[1] > 1:
+        return 'accuracy by position group'
+    if results.analysis == 'custom' and results.data.shape[1] > 1:
+        return 'custom (several values per list)'
+    return str(results.analysis)
+
+
+def _seaborn_function(results, plot_style):
+    """The seaborn function that draws these results in this style."""
+    if _is_line_plot(results):
         return sns.lineplot
     if plot_style is None:
-        plot_style = 'bar' if analysis in ['accuracy', 'temporal'] else 'violin'
+        plot_style = ('violin' if results.analysis in FEATURE_ANALYSES
+                      else 'bar')
     return {'bar': sns.barplot,
             'swarm': sns.swarmplot,
             'violin': sns.violinplot,
             'kde': sns.kdeplot}[plot_style]
 
 
-def _check_type_and_style(analysis, plot_type, plot_style):
+def _check_type_and_style(results, plot_type, plot_style, pooled=False):
     """Raise ValueError for a plot_type or plot_style that cannot be drawn."""
-    line_plot = analysis in LINE_ANALYSES
+    analysis = _what(results)
+    line_plot = _is_line_plot(results)
     valid_types = LINE_PLOT_TYPES if line_plot else PLOT_TYPES
     if plot_type is not None and plot_type not in valid_types:
         raise ValueError("plot_type " + repr(plot_type) + " is not valid for " +
                          str(analysis) + " plots. plot_type must be "
                          "one of: " + ", ".join(repr(t) for t in valid_types))
+    category = _category(results)
+    if (plot_type == 'split' and not pooled and category is not None and
+            results.analysis not in ['fingerprint', 'fingerprint_temporal']):
+        raise ValueError("plot_type 'split' is not valid for " + analysis +
+                         " plots: the x axis shows the " + category.lower() +
+                         "s, so the bars can be split by the list groups "
+                         "(plot_type='list') or by the subject groups "
+                         "(plot_type='subject'), not by both")
     if plot_style is not None and plot_style not in PLOT_STYLES:
         raise ValueError("plot_style " + repr(plot_style) + " is not valid. "
                          "plot_style must be one of: " +
                          ", ".join(repr(s) for s in PLOT_STYLES))
-    if plot_style == 'kde' and analysis not in VALUE_COLUMNS:
+    if plot_style == 'kde' and (line_plot or (
+            results.analysis not in VALUE_COLUMNS and
+            results.analysis != 'custom')):
         raise ValueError("plot_style 'kde' is not valid for " + str(analysis) +
                          " plots: a kernel density plot needs one score per "
-                         "subject and list (accuracy, temporal or "
-                         "fingerprint results)")
+                         "subject and list (accuracy, temporal, fingerprint, "
+                         "precision or distinctiveness results, or a custom "
+                         "analysis that returns one number per list)")
     if (plot_style is not None and line_plot and
-            analysis not in STYLE_IGNORING_ANALYSES):
+            results.analysis not in STYLE_IGNORING_ANALYSES):
         raise ValueError("plot_style " + repr(plot_style) + " is not valid "
                          "for " + str(analysis) + " plots, which are always "
                          "drawn as lines: plot_style applies to accuracy, "
-                         "temporal and fingerprint results (leave it out, or "
+                         "temporal, fingerprint, precision and "
+                         "distinctiveness results and to custom analyses "
+                         "that return one number per list (leave it out, or "
                          "for a list of results give one plot_style per "
                          "panel, with None for this one)")
+
+
+def _tidy_custom(data, subjname, listname, subjgroup):
+    """
+    Long table of the results of a custom analysis (helpers.format2tidy has
+    no table for them): one row per value, with the columns 'Subject',
+    `listname`, 'Value', `subjname` and, if the function returned several
+    values per list, 'Index' (the column label of the value).
+    """
+    several = data.shape[1] > 1
+    reserved = [CUSTOM_VALUE] + ([CUSTOM_INDEX] if several else [])
+    if subjname == listname:
+        raise ValueError('subjname and listname must be different, both are '
+                         '%r' % (subjname,))
+    for name in (subjname, listname):
+        if name in reserved:
+            raise ValueError('%r cannot be used as subjname or listname: the '
+                             'table of results already has a column with '
+                             'that name' % (name,))
+    nrows, ncols = data.shape
+    subjects = pd.Series(np.repeat(np.asarray(
+        data.index.get_level_values(0), dtype=object), ncols))
+    lists = np.repeat(np.asarray(data.index.get_level_values(1), dtype=object),
+                      ncols)
+    group_of = dict(zip(subjects.unique(), subjgroup))
+    groups = subjects.map(group_of)
+
+    columns = {}
+    if subjname == 'Subject':
+        columns[subjname] = groups.values
+    elif listname != 'Subject':
+        columns['Subject'] = subjects.values
+    columns[listname] = lists
+    columns[CUSTOM_VALUE] = np.asarray(data.values, dtype=float).ravel()
+    columns[subjname] = groups.values
+    if several:
+        columns[CUSTOM_INDEX] = list(data.columns) * nrows
+    tidy = pd.DataFrame(columns)
+    # labels keep the type they would have in the tables of format2tidy
+    return tidy.infer_objects()
 
 
 def _regroup_lists(data, listgroup):
@@ -455,6 +589,41 @@ def _draw_single_value(data, plot_func, y, ylabel, plot_type, listname,
     return ax
 
 
+def _draw_category(data, plot_func, x, y, ylabel, order, plot_type, listname,
+                   subjname, legend, **kwargs):
+    """
+    One group of bars (violins, ...) per level of `x` (position groups or
+    features, in the order `order`), coloured by list group ('list') or
+    subject group ('subject').
+    """
+    kwargs.setdefault('order', order)
+    hue = {'list': listname, 'subject': subjname}.get(plot_type)
+    if hue is None:
+        ax = plot_func(data=data, x=x, y=y, **kwargs)
+    else:
+        ax = plot_func(data=data, x=x, y=y, hue=hue, legend=legend, **kwargs)
+
+    ax.set_ylabel(ylabel, fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_xlabel(x, fontsize=DEFAULT_LABEL_FONTSIZE)
+    return ax
+
+
+def _draw_custom_lines(data, ylabel, plot_type, listname, subjname, **kwargs):
+    """A custom analysis with several values per list, against their labels."""
+    hue = subjname if plot_type == 'subject' else listname
+    ax = sns.lineplot(data=data, x=CUSTOM_INDEX, y=CUSTOM_VALUE, hue=hue,
+                      **kwargs)
+    if pd.api.types.is_numeric_dtype(data[CUSTOM_INDEX]):
+        if pd.api.types.is_integer_dtype(data[CUSTOM_INDEX]):
+            _integer_ticks(ax)
+        if data[CUSTOM_INDEX].min() < data[CUSTOM_INDEX].max():
+            ax.set_xlim(data[CUSTOM_INDEX].min(), data[CUSTOM_INDEX].max())
+
+    ax.set_ylabel(ylabel, fontsize=DEFAULT_LABEL_FONTSIZE)
+    ax.set_xlabel(CUSTOM_INDEX, fontsize=DEFAULT_LABEL_FONTSIZE)
+    return ax
+
+
 def _draw_fingerprint(data, plot_func, plot_type, listname, subjname, legend,
                       **kwargs):
     if plot_type == 'list':
@@ -562,14 +731,16 @@ def _draw_lagcrp(data, plot_type, listname, subjname, legend,
     return ax
 
 
-def _draw_kde(data, analysis, plot_type, listname, subjname, legend, **kwargs):
+def _draw_kde(data, value, label, category, plot_type, listname, subjname,
+              legend, **kwargs):
     """
-    Overlaid kernel density curves of the scores over the rows of the data:
-    one colour per level of `hue`, one line style per level of `style`.
+    Overlaid kernel density curves of the scores (column `value`) over the
+    rows of the data: one colour per level of `hue`, one line style per
+    level of `style`. `category` is the column of features or position
+    groups, if there is one.
     """
-    value, label = VALUE_COLUMNS[analysis]
-    if analysis in ['fingerprint', 'fingerprint_temporal']:
-        hue = 'Feature'
+    if category is not None:
+        hue = category
         style = {'list': listname, 'subject': subjname}.get(plot_type)
     else:
         hue = subjname if plot_type == 'subject' else listname
@@ -627,19 +798,31 @@ def _draw_kde(data, analysis, plot_type, listname, subjname, legend, **kwargs):
 def _plot_one(results, subjgroup=None, subjname='Subject Group',
               listgroup=None, listname='List', subjconds=None, listconds=None,
               plot_type=None, plot_style=None, title=None, legend=None,
-              xlim=None, ylim=None, ax=None, **kwargs):
-    """Draw one FriedEgg on one axes and return the axes."""
+              xlim=None, ylim=None, ax=None, xlabel=None, _pooled=False,
+              **kwargs):
+    """
+    Draw one FriedEgg on one axes and return the axes. `_pooled` (used by
+    plot_type='grid') draws the scores of all rows without grouping them.
+    """
 
     # check the plot type and style before drawing anything
     if plot_type == 'grid':
         raise ValueError("plot_type 'grid' makes a figure of its own: it "
                          "cannot be drawn in one panel of a list of results")
-    _check_type_and_style(results.analysis, plot_type, plot_style)
+    _check_type_and_style(results, plot_type, plot_style, pooled=_pooled)
     if plot_type is None:
         plot_type = 'list'
+    if _pooled:
+        plot_type = 'split'
 
-    plot_func = _seaborn_function(results.analysis, plot_style)
+    plot_func = _seaborn_function(results, plot_style)
     kwargs = _translate_ci(kwargs, plot_func.__name__)
+    # what the user passed, for error messages (a default is added below)
+    user_kwargs = dict(kwargs)
+    if plot_func.__name__ in ERRORBAR_FUNCTIONS and 'seed' not in kwargs:
+        # bootstrapped error bars are random: a fixed seed makes a figure
+        # come out the same every time (pass seed= to change it)
+        kwargs = dict(kwargs, seed=0)
 
     # the data to plot: a subset is taken below without changing `results`
     data = results.data
@@ -678,7 +861,12 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
         data = data.sort_index().loc[idx[:, listconds],:]
 
     # convert to tiny and format for plotting
-    tidy_data = format2tidy(data, subjname, listname, subjgroup, analysis=results.analysis, position=results.position)
+    if results.analysis == 'custom':
+        # format2tidy has no table for custom analyses
+        tidy_data = _tidy_custom(data, subjname, listname, subjgroup)
+    else:
+        tidy_data = format2tidy(data, subjname, listname, subjgroup, analysis=results.analysis, position=results.position)
+    category = _category(results)
 
     # Auto-suppress legend if only one group and user didn't specify
     if legend is None:
@@ -689,8 +877,9 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
         elif plot_type == 'subject' and subjname in tidy_data:
             if len(tidy_data[subjname].unique()) <= 1:
                 legend = False
-        # the legend of a fingerprint density plot names the features
-        if plot_func is sns.kdeplot and 'Feature' in tidy_data:
+        # the legend of a density plot of fingerprints (or of other scores
+        # per feature or position group) names the features (groups)
+        if plot_func is sns.kdeplot and category is not None:
             legend = True
 
     # what there was before drawing, so that a failed plot can be undone
@@ -709,10 +898,28 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
         with mpl.rc_context():
             sns.set_palette(DEFAULT_PALETTE)
             if plot_func is sns.kdeplot:
-                ax = _draw_kde(tidy_data, results.analysis, plot_type, listname, subjname, legend, **kwargs)
-            elif results.analysis in ['accuracy', 'temporal']:
-                y, ylabel = VALUE_COLUMNS[results.analysis]
+                y, ylabel = _value(results)
+                ax = _draw_kde(tidy_data, y, ylabel, category, plot_type, listname, subjname, legend, **kwargs)
+            elif results.analysis == 'custom' and plot_func is sns.lineplot:
+                ax = _draw_custom_lines(tidy_data, _value(results)[1], plot_type, listname, subjname, **kwargs)
+            elif (results.analysis in ['accuracy', 'precision', 'distinctiveness']
+                  and category is not None):
+                # one score per position group or feature
+                y, ylabel = _value(results)
+                ax = _draw_category(tidy_data, plot_func, category, y, ylabel, list(data.columns), plot_type, listname, subjname, legend, **kwargs)
+            elif results.analysis in ['accuracy', 'temporal', 'custom',
+                                      'precision', 'distinctiveness']:
+                y, ylabel = _value(results)
                 ax = _draw_single_value(tidy_data, plot_func, y, ylabel, plot_type, listname, subjname, **kwargs)
+                if (results.analysis in ['precision', 'distinctiveness'] and
+                        len(ax.get_xticks()) <= 1):
+                    # one feature and one group: the name of the only group
+                    # on the x axis says nothing
+                    # (the tick stays: seaborn counts the ticks of axes
+                    # that share their x axis, as in a grid of subjects)
+                    ax.xaxis.set_major_formatter(NullFormatter())
+                    ax.tick_params(axis='x', length=0)
+                    ax.set_xlabel('')
             elif results.analysis=='fingerprint':
                 ax = _draw_fingerprint(tidy_data, plot_func, plot_type, listname, subjname, legend, **kwargs)
             elif results.analysis=='fingerprint_temporal':
@@ -730,7 +937,7 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
 
             sns.despine(ax=ax, top=True, right=True)
     except (TypeError, AttributeError) as error:
-        better = _keyword_error(error, kwargs, plot_func.__name__)
+        better = _keyword_error(error, user_kwargs, plot_func.__name__)
         if better is None:
             raise
         # do not leave a half-drawn plot behind: close the figure if this
@@ -755,6 +962,9 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
         if ax.get_legend() is not None:
             ax.get_legend().remove()
 
+    if xlabel is not None:
+        ax.set_xlabel(xlabel, fontsize=DEFAULT_LABEL_FONTSIZE)
+
     if xlim is not None:
         ax.set_xlim(xlim)
 
@@ -764,10 +974,9 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
     return ax
 
 
-def _has_feature_axis(analysis, plot_style):
+def _has_feature_axis(results, plot_style):
     """True if the x axis of this plot has one tick per feature."""
-    return (analysis in ['fingerprint', 'fingerprint_temporal'] and
-            plot_style != 'kde')
+    return _category(results) == 'Feature' and plot_style != 'kde'
 
 
 # lists and nested lists of results ------------------------------------------
@@ -882,7 +1091,7 @@ def _plot_panels(results, options, save_path=None, figsize=None):
                         for name, values in panel_options.items()}
                 opts['ax'] = axes[i, j]
                 _plot_one(result, **opts)
-                if own_figure and _has_feature_axis(result.analysis, opts['plot_style']):
+                if own_figure and _has_feature_axis(result, opts['plot_style']):
                     # feature names overlap in a panel of this width
                     plt.setp(axes[i, j].get_xticklabels(), rotation=30,
                              ha='right', rotation_mode='anchor')
@@ -905,13 +1114,13 @@ def _plot_panels(results, options, save_path=None, figsize=None):
 def _plot_grid(results, subjname='Subject Group', listgroup=None,
                listname='List', subjconds=None, listconds=None, plot_style=None, title=None,
                legend=None, xlim=None, ylim=None, save_path=None, ax=None,
-               ncols=None, figsize=None, **kwargs):
+               ncols=None, figsize=None, xlabel=None, **kwargs):
     """plot_type='grid': a small 'list' plot of every subject's data."""
     if ax is not None:
         raise ValueError("plot_type 'grid' makes a figure of its own with one "
                          "panel per subject: ax cannot be given")
-    _check_type_and_style(results.analysis, 'grid', plot_style)
-    if plot_style is None and results.analysis in ['fingerprint', 'fingerprint_temporal']:
+    _check_type_and_style(results, 'grid', plot_style)
+    if plot_style is None and results.analysis in FEATURE_ANALYSES:
         # a subject has one score per feature and list group: too few for
         # the violins that fingerprints are drawn with otherwise
         plot_style = 'bar'
@@ -936,10 +1145,13 @@ def _plot_grid(results, subjname='Subject Group', listgroup=None,
 
     # a density curve needs several scores, and a subject has one per list
     # group: the curves of a panel are drawn over all of that subject's rows
-    # (fingerprints: one curve per feature; otherwise: one curve)
-    panel_type = 'list'
+    # (per feature or position group: one curve each; otherwise: one curve)
+    panel_type, pooled = 'list', False
     if plot_style == 'kde':
-        panel_type = 'split' if _has_feature_axis(results.analysis, None) else 'subject'
+        if _category(results) is not None:
+            pooled = True
+        else:
+            panel_type = 'subject'
 
     fig, grid = plt.subplots(nrows, ncols, figsize=figsize, squeeze=False,
                              sharex=True, sharey=True, layout='constrained')
@@ -954,7 +1166,8 @@ def _plot_grid(results, subjname='Subject Group', listgroup=None,
                       subjconds=[subject], listconds=listconds,
                       plot_type=panel_type, plot_style=plot_style,
                       title=str(subject), legend=legend if i == 0 else False,
-                      xlim=xlim, ylim=ylim, ax=panel, **kwargs)
+                      xlim=xlim, ylim=ylim, ax=panel, xlabel=xlabel,
+                      _pooled=pooled, **kwargs)
     except Exception:
         plt.close(fig)
         raise
@@ -1005,7 +1218,7 @@ def _plot_grid(results, subjname='Subject Group', listgroup=None,
         if k - ncols >= 0:
             panels[k - ncols].tick_params(labelbottom=True)
     # feature names do not fit side by side in small panels
-    if _has_feature_axis(results.analysis, plot_style):
+    if _has_feature_axis(results, plot_style):
         for panel in panels[:len(subjects)]:
             panel.tick_params(axis='x', labelrotation=90)
 
