@@ -27,7 +27,8 @@ def fingerprint_helper(egg, permute=False, n_perms=1000,
     match : str (exact, best)
         How recalled items are mapped onto presented items. If exact
         (default), a recalled item is the presented item with the same 'item'
-        value; recalled items that were not presented are dropped. If best,
+        value; a recalled item that was not presented is an intrusion, and
+        the transitions into and out of it are not scored. If best,
         each recalled item is mapped, separately for every feature, to the
         presented item whose value of that feature is closest (using the
         egg's distance function for that feature), so recalled items need
@@ -143,8 +144,11 @@ def _list_weights(pres_cells, rec_cells, features, dist_funcs, distdict_module,
 
     pres_cells, rec_cells : the list's presented and recalled cells (dicts
         with an 'item' key and feature keys), without padding
+
+    A list needs two recalls to have a transition; a list without a scoreable
+    transition (see _clustering_score) gets NaN.
     """
-    if len(rec_cells) <= 2:
+    if len(rec_cells) < 2:
         return np.full(len(features), np.nan)
 
     rng = np.random.RandomState(seed) if permute else None
@@ -189,14 +193,21 @@ def _feature_matrix(cells, feature):
     return f
 
 
+INTRUSION = -1
+
+
 def _match_exact(pres_items, rec_items):
-    """Index of the presented item for each recalled item that was presented"""
+    """
+    Index of the presented item for each recalled item, in order of recall;
+    INTRUSION (-1) for a recalled item that was not presented
+    """
     try:
         p_map = {item: i for i, item in enumerate(pres_items)}
-        return [p_map[item] for item in rec_items if item in p_map]
+        return [p_map.get(item, INTRUSION) for item in rec_items]
     except TypeError:
         # unhashable items (e.g. lists)
-        return [pres_items.index(item) for item in rec_items if item in pres_items]
+        return [pres_items.index(item) if item in pres_items else INTRUSION
+                for item in rec_items]
 
 
 def _match_best(p, rec_cells, feature, metric):
@@ -214,7 +225,8 @@ def _clustering_score(distmat, r_idxs):
     Mean clustering score over the transitions of one recall sequence.
 
     distmat : presented items x presented items distances along one feature
-    r_idxs : indices of the presented items, in order of recall
+    r_idxs : indices of the presented items, in order of recall; a negative
+        index (INTRUSION) marks a recalled item that was not presented
 
     For each transition (current -> next), the candidates are the presented
     items that have not been recalled yet (without the current item). The
@@ -222,17 +234,21 @@ def _clustering_score(distmat, r_idxs):
     the current item, divided by the number of candidates: 1 if the closest
     candidate was recalled next, 1/n if the farthest of n was. Tied
     candidates share the average of their ranks. A transition is scored only
-    if both of its items are recalled for the first time. Returns NaN if no
-    transition can be scored.
+    if both of its items are presented items recalled for the first time:
+    transitions into or out of an intrusion or a repeated recall are skipped
+    (as in the lag-CRP analysis), not bridged. Intrusions do not change the
+    candidates. Returns NaN if no transition can be scored.
     """
     seen = np.zeros(distmat.shape[0], dtype=bool)
     ranks = []
     for i in range(len(r_idxs) - 1):
         c_idx, n_idx = r_idxs[i], r_idxs[i + 1]
+        if c_idx < 0:
+            continue
         c_is_new = not seen[c_idx]
         seen[c_idx] = True
         # seen[n_idx] also covers an immediate repeat (n_idx == c_idx)
-        if not c_is_new or seen[n_idx]:
+        if not c_is_new or n_idx < 0 or seen[n_idx]:
             continue
         dists = distmat[c_idx]
         target_dist = dists[n_idx]

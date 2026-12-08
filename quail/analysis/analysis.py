@@ -130,6 +130,9 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
     def resolve(value, attr, default=None):
         if _is_unset(value):
             value = getattr(egg, attr, None)
+        if isinstance(value, bytes):
+            # eggs saved by old versions store the names as bytes
+            value = value.decode()
         return default if _is_unset(value) else value
 
     subjgroup = resolve(subjgroup, 'subjgroup')

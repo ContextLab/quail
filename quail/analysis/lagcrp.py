@@ -16,9 +16,12 @@ def lagcrp_helper(egg, match='exact', distance='euclidean',
     each list position that has not been recalled yet adds one to the
     denominator of its lag.  Transitions to or from intrusions (recalled
     items that were not on the list) and repeated recalls are left out of
-    both the numerator and the denominator.  A list with no countable
-    transition contributes NaN.  Lags that were never possible in a list with
-    at least one countable transition are reported as 0.
+    both the numerator and the denominator.  A lag whose transition was
+    never possible in a list (denominator 0) is NaN for that list; this is
+    always the case for lag 0 and for the two outermost lags (plus and minus
+    the list length), and for every lag of a list with no countable
+    transition.  When lists are averaged, NaNs are skipped, so a lag is NaN
+    in the average only if it was never possible in any of the lists.
 
     Parameters
     ----------
@@ -47,7 +50,8 @@ def lagcrp_helper(egg, match='exact', distance='euclidean',
     ----------
     prec : numpy array
       each float is the probability of a transition distance; distances run
-      from -ts to ts, and the middle entry (lag 0) is NaN
+      from -ts to ts.  Lags that were never possible (including lag 0) are
+      NaN
 
     """
 
@@ -70,7 +74,6 @@ def lagcrp_helper(egg, match='exact', distance='euclidean',
         actual = np.zeros(2 * width + 1)
         possible = np.zeros(2 * width + 1)
         recalled = np.zeros(n_items + 1, dtype=bool)  # indexed by position
-        n_counted = 0
 
         for i in range(len(rec) - 1):
             a, b = position(rec[i]), position(rec[i + 1])
@@ -84,14 +87,10 @@ def lagcrp_helper(egg, match='exact', distance='euclidean',
             actual[b - a + width] += 1
             available = np.flatnonzero(~recalled[1:]) + 1
             possible[available - a + width] += 1
-            n_counted += 1
 
-        if n_counted == 0:
-            return np.full(2 * width + 1, np.nan)
-
-        crp = np.zeros(2 * width + 1)
+        # a lag that was never possible (0/0) is NaN, not 0; lag 0 never is
+        crp = np.full(2 * width + 1, np.nan)
         np.divide(actual, possible, out=crp, where=possible > 0)
-        crp[width] = np.nan
         return crp
 
     def nlagcrp(distmat, ts=None):

@@ -33,7 +33,9 @@ def test_analysis_lag_crp():
     presented=[[['1', '2', '3', '4', '5', '6', '7', '8']]]
     recalled=[[['8', '7', '1', '2', '3', '5', '6', '4']]]
     egg = Egg(pres=presented,rec=recalled)
-    assert np.allclose(analyze(egg, analysis='lagcrp').data.values,np.array([[0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.333333, 0.333333, np.nan, 0.75, 0.333333, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]), equal_nan=True)
+    # lags -8, +6, +7 and +8 were never possible in this list, so they are
+    # NaN (working shown in tests/test_lagcrp.py)
+    assert np.allclose(analyze(egg, analysis='lagcrp').data.values,np.array([[np.nan, 0.0, 0.5, 0.0, 0.0, 0.0, 0.333333, 0.333333, np.nan, 0.75, 0.333333, 0.0, 0.0, 0.0, np.nan, np.nan, np.nan]]), equal_nan=True)
 
 # MULTI SUBJECT
 presented=[[['cat', 'bat', 'hat', 'goat'],['zoo', 'animal', 'zebra', 'horse']],[['cat', 'bat', 'hat', 'goat'],['zoo', 'animal', 'zebra', 'horse']]]

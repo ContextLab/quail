@@ -53,35 +53,73 @@ def list2pd(all_data, subjindex=None, listindex=None):
     return pd.concat(subs_list_of_dfs)
 
 def format2tidy(df, subjname, listname, subjgroup, analysis=None, position=0):
+    """
+    Long ("tidy") table of analysis results for plotting.
+
+    The table has one row per value of `df` and the columns 'Subject' (the
+    first index level of `df`), `listname` (the second index level), the
+    value (named after the analysis), `subjname` (the subject's label in
+    `subjgroup`) and, depending on the analysis, 'Position' or 'Feature'.
+    If `subjname` or `listname` is 'Subject', that column takes the place of
+    the 'Subject' column.
+    """
+    value_names = {
+        'spc' : 'Proportion Recalled',
+        'pfr' : 'Probability of Recall: Position ' + str(position),
+        'pnr' : 'Probability of Recall: Position ' + str(position),
+        'lagcrp' : 'Conditional Response Probability',
+        'fingerprint' : 'Clustering Score',
+        'fingerprint_temporal' : 'Clustering Score',
+        'accuracy' : 'Accuracy',
+        'temporal' : 'Temporal clustering score',
+    }
     melted_df = pd.melt(df.T)
-    # Get the actual column name for subjects (first column after melt)
-    # This may be 'Subject' or the actual index level name from the DataFrame
-    subject_col = melted_df.columns[0]
+    # the columns are taken by position: after melting, the first two are
+    # named after the index levels of df, whatever those are called
+    subjects = melted_df.iloc[:, 0]
+    lists = melted_df.iloc[:, 1]
+    values = melted_df.iloc[:, 2]
     # map each subject to its group label; mapping (instead of filling a
     # string column in place) keeps whatever type the labels have
-    group_of = dict(zip(melted_df[subject_col].unique(), subjgroup))
-    melted_df[subjname] = melted_df[subject_col].map(group_of)
-    if analysis=='spc':
-        base = list(df.columns)
-        melted_df['Position'] = base * int(melted_df.shape[0] / len(base))
-        melted_df.columns = ['Subject', listname, 'Proportion Recalled', subjname, 'Position']
-    elif analysis in ['pfr', 'pnr']:
-        base = list(df.columns)
-        melted_df['Position'] = base * int(melted_df.shape[0] / len(base))
-        melted_df.columns = ['Subject', listname, 'Probability of Recall: Position ' + str(position), subjname, 'Position']
-    elif analysis=='lagcrp':
+    group_of = dict(zip(subjects.unique(), subjgroup))
+    groups = subjects.map(group_of)
+
+    if analysis not in value_names:
+        melted_df[subjname] = groups.values
+        return melted_df
+
+    extra = None
+    if analysis in ['spc', 'pfr', 'pnr']:
+        extra, base = 'Position', list(df.columns)
+    elif analysis == 'lagcrp':
+        extra = 'Position'
         base = list(range(int(-len(df.columns.values)/2),int(len(df.columns.values)/2)+1))
-        melted_df['Position'] = base * int(melted_df.shape[0] / len(base))
-        melted_df.columns = ['Subject', listname, 'Conditional Response Probability', subjname, 'Position']
-    elif analysis=='fingerprint' or analysis=='fingerprint_temporal':
-        base = list(df.columns.values)
-        melted_df['Feature'] = base * int(melted_df.shape[0] / len(base))
-        melted_df.columns = ['Subject', listname, 'Clustering Score', subjname, 'Feature']
-    elif analysis=='accuracy':
-        melted_df.columns = ['Subject', listname, 'Accuracy', subjname]
-    elif analysis=='temporal':
-        melted_df.columns = ['Subject', listname, 'Temporal clustering score', subjname]
-    return melted_df
+    elif analysis in ['fingerprint', 'fingerprint_temporal']:
+        extra, base = 'Feature', list(df.columns.values)
+
+    value_name = value_names[analysis]
+    reserved = [value_name] + ([extra] if extra else [])
+    if subjname == listname:
+        raise ValueError('subjname and listname must be different, both are '
+                         '%r' % (subjname,))
+    for name in (subjname, listname):
+        if name in reserved:
+            raise ValueError('%r cannot be used as subjname or listname: the '
+                             'table of results already has a column with '
+                             'that name' % (name,))
+
+    # in the usual order: Subject, list, value, group, position/feature
+    columns = {}
+    if subjname == 'Subject':
+        columns[subjname] = groups.values
+    elif listname != 'Subject':
+        columns['Subject'] = subjects.values
+    columns[listname] = lists.values
+    columns[value_name] = values.values
+    columns[subjname] = groups.values
+    if extra:
+        columns[extra] = base * int(len(values) / len(base))
+    return pd.DataFrame(columns, index=melted_df.index)
 
 def recmat2egg(recmat, list_length=None):
         """
