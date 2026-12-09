@@ -144,6 +144,7 @@ def cumulative_seconds(irts_ms):
 
 import os  # noqa: E402
 
+import common  # noqa: E402
 from common import response  # noqa: E402
 
 
@@ -461,11 +462,16 @@ def howard2007(raw):
         resp_name=lambda f: None if f == '-99' else f,
         info=lambda h: (h[0], dict(session=h[1], trial=h[2], condition=h[3])), counters=c)
     index = {(t['subject'], t['info']['trial']): t for t in trials}
-    n_pli = n_ok = n_missing = 0
+    n_pli = n_ok = n_missing = n_second = 0
     for t in trials:
         words = [p['item'] for p in t['pres']]
         for p in t['pres']:
             p['repeated'] = words.count(p['item']) > 1
+        same = common.same_item_positions(words)
+        if same:
+            t['same_item'] = same
+            firsts = [x for x in t['raw'] if x in same]
+            n_second += sum(min(firsts.count(x), 1 + len(same[x])) - 1 for x in set(firsts))
         for r in t['resp']:
             if r['kind'] == 'prior-list':
                 n_pli += 1
@@ -482,9 +488,14 @@ def howard2007(raw):
              "(3), 6 and 10 (4), with a few exceptions. The item feature 'repeated' is True for a "
              'word that occurs twice on its list (derived from line 2, not a field of the file).',
              'A recall of a twice-presented word is coded in the file with the serial position of '
-             "its FIRST presentation, which is also what quail's exact matching does. quail's "
-             'accuracy therefore divides by 10 positions although such a list has 9 different words, '
-             'and the serial position curve is 0 by construction at the second presentation.',
+             "its FIRST presentation, also when the word is recalled a second time. quail's exact "
+             'matching takes the first recall of such a word as a recall of its first presentation '
+             'and a second recall as a recall of its second presentation (a third is a repeat of '
+             'the first). In %d lists a twice-presented word is recalled more than once: these '
+             'second recalls are repeats in the codes of the file and recalls of the second '
+             "presentation in quail's analyses, which is how the egg was validated. quail's "
+             'accuracy divides by 10 positions although such a list has 9 different words.'
+             % n_second,
              'Prior-list intrusions are coded -(100 x lists back + serial position) (README); for %d '
              'of %d the word of line 4 is the word at that position of that list (%d point to a list '
              'that is not in the file). The word of line 4 is used as the item.'

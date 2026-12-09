@@ -85,6 +85,10 @@ Loading and installing
 - :func:`quail.load`, :func:`quail.load_egg` and ``quail.load.load_fegg`` read
   eggs and fried eggs saved by quail 0.2.x (HDF5 files) through h5py; deepdish
   is not needed (#128). See :doc:`tutorial/legacy_eggs`.
+- Saved fried eggs (``.fegg``) hold plain arrays and lists, not a pickled
+  pandas DataFrame, so a file written with one supported pandas version
+  loads with any other. Files written the old way still load wherever
+  pandas can read them.
 - The optional packages (openai-whisper, sqlalchemy, h5py, hdf5plugin) are
   installed the first time a function needs them.
   :func:`quail.set_autoinstall` and the environment variables
@@ -156,61 +160,83 @@ Results that change
 -------------------
 
 The changes in this section alter the numbers or figures that the same call
-produces. The values below were computed with the code before these changes
-(the ``master`` branch at commit 1bca992) and with version 0.3.0, on the example data
-that come with quail. Unless stated otherwise they are for
-``quail.load_example_data('automatic')`` analyzed with
-``listgroup=['average']*8`` and then averaged over the 30 subjects.
+produces. The values below were measured with quail 0.2.2 as released on PyPI
+(Python 3.9, numpy 1.23) and with version 0.3.0, by the script
+``scripts/compare_with_0_2_2.py`` in the repository. Each version loaded its
+own copy of the example data; the presented items, the recalled items and
+their feature values are the same in the two copies. Unless stated otherwise,
+a value is for ``quail.load_example_data('automatic')`` analyzed with the
+default arguments (one row per list) and then averaged over the 240 lists,
+skipping ``NaN``. The ``manual`` example data hold the same presented and
+recalled words as ``automatic``, in both versions, and give the same values.
+
+quail 0.2.2 comes with the ``automatic``, ``manual`` and ``naturalistic``
+example data only. Where a row names ``murd62``, both versions analyzed an
+egg made from the presented and recalled words of the first two subjects of
+each list length of the ``murd62`` data of 0.3.0 (10 subjects, 800 lists, of
+10, 15, 20, 30 and 40 items). Rows named "one list" are for an egg with one
+list of the eight items a to h and the recalls given in the row; x is a
+response that is not on the list.
 
 Lag-CRP: which transitions count
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Before, responses that were not on the list were removed before lags were
-computed, so that the two list items on either side of such a response were
-counted as one transition; and a repeated recall was counted as a transition
-without the corresponding opportunity being counted. Now a transition counts
-only if both recalls are list items that were not recalled before in that
-list, in the numerator and in the denominator alike. The reason is that the
-old counts mixed transitions that did happen with ones that did not, and
-included divisions by zero whose result was replaced by 0.
+In 0.2.2 a transition was counted in the numerator only if both recalls were
+list items that had not been recalled before in that list, but the
+denominator counted the possible lags from every recall of a list item: also
+from the last recall of a list, from a recall followed by a response that was
+not on the list, and from a repeated recall. Now a transition counts only if
+both recalls are list items that were not recalled before in that list, in
+the numerator and in the denominator alike.
 
 .. list-table::
    :header-rows: 1
 
    * - Value
-     - Before
+     - 0.2.2
      - 0.3.0
    * - lag +1
-     - 0.2496
+     - 0.2222
      - 0.2630
    * - lag -1
-     - 0.1135
-     - 0.1095
-   * - lag +1, ``murd62``, first 3 subjects, all 80 lists averaged
-     - 0.3681
-     - 0.4568
+     - 0.0956
+     - 0.1100
+   * - lag +1, ``murd62`` subset
+     - 0.2961
+     - 0.4113
+   * - lag +1, ``naturalistic``
+     - 0.0820
+     - 0.1385
+   * - lag +1, one list, recalls a c d
+     - 0.3333
+     - 0.5
+   * - lag +1, one list, recalls a x c d
+     - 0.3333
+     - 1
+   * - lag +1, one list, recalls a b a c
+     - 0.3333
+     - 1
 
 Lag-CRP: lags that were never possible are NaN
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Before, a lag that no transition of a list could have had was given the
+In 0.2.2 a lag that no transition of a list could have had was given the
 probability 0 for that list. Now it is ``NaN`` and is skipped when lists are
-averaged. The reason is that a 0 for an impossible lag pulls the average for
-large lags toward 0. The columns for a lag of plus or minus the list length,
-which is never possible, are always ``NaN``.
+averaged. The columns for a lag of plus or minus the list length, which is
+never possible, are always ``NaN``.
 
 .. list-table::
    :header-rows: 1
 
    * - Value
-     - Before
+     - 0.2.2
      - 0.3.0
    * - lag -15
-     - 0.0896
-     - 0.2639
+     - 0.0792 (240 lists)
+     - 0.1939 (98 lists; ``NaN`` in 142)
    * - lag +15
-     - 0.0208
-     - 0.0489
+     - 0.0167 (240 lists)
+     - 0.0374 (107 lists; ``NaN`` in 133)
    * - lags -16 and +16
      - 0
      - NaN
@@ -221,68 +247,188 @@ count.)
 Accuracy: each list is divided by its own length
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Before, the number of recalled items was divided by the width of the table of
-presented items, which is the length of the longest list in the egg. Now it is
-divided by the number of items presented in that list. The reason is that
-accuracy was too low for every list shorter than the longest one. Eggs whose
-lists all have the same length are not affected (``automatic``: 0.6073 before
-and after).
+In 0.2.2 the number of recalled items was divided by the width of the table
+of presented items, which is the length of the longest list in the egg. Now
+it is divided by the number of items presented in that list. Eggs whose lists
+all have the same length are not affected: the accuracy, the serial position
+curve and the probability of first recall of ``automatic`` are the same in
+0.2.2 and 0.3.0 (accuracy 0.6073), and so are those of ``naturalistic``
+(accuracy 0.3356).
+
+In the serial position curve and the probability of first recall, a position
+that a list does not have was 0 for that list in 0.2.2. Now it is ``NaN`` and
+is skipped when lists are averaged. Positions that every list has are not
+affected (positions 1 to 10 of the ``murd62`` subset are the same in both
+versions).
 
 .. list-table::
    :header-rows: 1
 
    * - Value
-     - Before
+     - 0.2.2
      - 0.3.0
-   * - accuracy, ``murd62``, first 3 subjects (lists of 10 items in an egg
-       that is 40 items wide), all 80 lists averaged
-     - 0.1692
-     - 0.6767
+   * - accuracy, ``murd62`` subset
+     - 0.1793
+     - 0.3798
+   * - accuracy, one subject with a list of 4 items (2 recalled) and a list
+       of 8 items (4 recalled)
+     - 0.25 and 0.5
+     - 0.5 and 0.5
+   * - serial position curve, position 40, ``murd62`` subset
+     - 0.1938 (800 lists)
+     - 0.9688 (the 160 lists of 40 items)
 
-The new value equals the mean of the serial position curve over the 10
-positions (0.6767).
+Items presented more than once in a list
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With exact matching, 0.2.2 took every recall of an item that was presented
+more than once in its list as a recall of its first presentation. Now the
+k-th recall of such an item is a recall of its k-th presentation, and a
+further recall repeats the first. The values below are for one list of the
+items a b c a e f g h (a at positions 1 and 4) with the recalls a b a.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Value
+     - 0.2.2
+     - 0.3.0
+   * - accuracy
+     - 0.25
+     - 0.375
+   * - serial position curve, position 4
+     - 0
+     - 1
 
 Clustering scores (``'temporal'`` and ``'fingerprint'``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Three things changed. Lists with exactly two recalled list items, which have
-one transition, are now scored instead of being left out. Transitions to or
-from a response that was not on the list are skipped; before, such responses
-were removed first, which joined the items on either side of them into a
-transition that did not happen. And a list whose observed score is ``NaN``
-stays ``NaN`` with ``permute=True`` instead of becoming 0. The reason in each
-case is that the score should describe the transitions that the subject made.
+The score of a transition is the rank of the item recalled next among the
+candidate items, by closeness to the item just recalled. Four things changed.
+
+- The candidates. In 0.2.2 the item just recalled was itself a candidate (at
+  distance 0 from itself), and an item recalled earlier stayed a candidate
+  unless a transition out of it had been scored. Now the candidates are the
+  presented items that have not been recalled yet.
+- The rank. In 0.2.2 the score was the proportion of candidates farther away
+  than the next item, plus half the proportion at the same distance (the next
+  item included). Now it is the rank of the next item divided by the number
+  of candidates n: 1 if the closest candidate was recalled next, 1/n if the
+  farthest was, with tied candidates sharing the average of their ranks. For
+  a feature that has the same value for every item, such as ``color`` and
+  ``location`` in these data, every transition scored 0.5 in 0.2.2 and scores
+  (n + 1) / (2n) in 0.3.0.
+- Lists with exactly two recalled list items, which have one transition, are
+  now scored instead of being left out.
+- A list whose observed score is ``NaN`` stays ``NaN`` with ``permute=True``
+  instead of becoming 0.
+
+Transitions to or from a response that was not on the list are skipped in
+both versions.
 
 .. list-table::
    :header-rows: 1
 
    * - Value
-     - Before
+     - 0.2.2
      - 0.3.0
    * - temporal clustering
-     - 0.6333
+     - 0.5395
      - 0.6393
    * - fingerprint: category
-     - 0.6610
+     - 0.5786
      - 0.6627
    * - fingerprint: size
-     - 0.6188
+     - 0.5444
      - 0.6169
    * - fingerprint: firstLetter
-     - 0.5508
+     - 0.4588
      - 0.5498
    * - fingerprint: wordLength
-     - 0.5426
+     - 0.4533
      - 0.5415
+   * - fingerprint: color, and fingerprint: location
+     - 0.5000
+     - 0.5496
+   * - temporal clustering, ``naturalistic``
+     - 0.7913
+     - 0.7761
+   * - fingerprint: topics, ``naturalistic``
+     - 0.7962
+     - 0.7938
+   * - temporal clustering, one list, recalls a c d
+     - 0.7009
+     - 0.8869
+   * - temporal clustering, one list, recalls a x c d
+     - 0.7500
+     - 0.9167
+   * - temporal clustering, one list, recalls a b a c
+     - 0.8125
+     - 1
+   * - temporal clustering, one list, recalls a b
+     - NaN
+     - 1
+   * - temporal clustering, one list, recall a, ``permute=True``,
+       ``n_perms=10``
+     - 0
+     - NaN
 
-In addition, the fingerprint analysis with ``match='best'`` uses the same
-rank-based score as ``match='exact'`` (it raised an error before), and with
-``match='smooth'`` it raises a ``ValueError``.
+In 0.2.2 the temporal clustering analysis raised ``KeyError: 'temporal'``
+for an egg made from lists of words of unequal lengths, such as the
+``murd62`` subset (0.3.0: 0.7379).
+
+``match='best'``
+~~~~~~~~~~~~~~~~
+
+In 0.2.2 the recalled items of the ``naturalistic`` example data had a
+``temporal`` feature equal to their output position, and ``match='best'``
+with the default ``features`` compared recalled and presented items on
+``topics`` and ``temporal`` together. In 0.3.0 the ``temporal`` values that
+the recalled items have in that file are not used: a recalled item gets the
+serial position of the presented item that it is. In 0.3.0 the default
+``features`` and ``features=['topics']`` give the same values. With
+``features=['topics']`` the accuracy, the serial position curve and the
+probability of first recall are the same in the two versions.
+
+The values below are for ``quail.load_example_data('naturalistic')`` with
+``match='best'`` and otherwise default arguments, averaged over the 17
+subjects.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Value
+     - 0.2.2
+     - 0.3.0
+   * - accuracy
+     - 0.4533
+     - 0.3356
+   * - serial position curve, first position
+     - 1.0000
+     - 0.2353
+   * - lag-CRP, lag +1
+     - 0.9263
+     - 0.1385
+   * - accuracy, ``features=['topics']``
+     - 0.3356
+     - 0.3356
+   * - lag-CRP, lag +1, ``features=['topics']``
+     - 0.0820
+     - 0.1385
+   * - temporal clustering
+     - ``KeyError: 'temporal'``
+     - 0.7761
+   * - fingerprint
+     - ``KeyError: 'topics'``
+     - topics 0.7938, temporal 0.7761
+
+(The lag-CRP values with ``features=['topics']`` differ because of the change
+in which transitions count.)
 
 ``match='smooth'``
 ~~~~~~~~~~~~~~~~~~
 
-All results of ``match='smooth'`` change. Before, the similarities of the
+All results of ``match='smooth'`` change. In 0.2.2 the similarities of the
 recalled items to the presented items (1 - distance) were used as they were
 and averaged over the recalled items: they were not weights (the values of a
 recalled item did not sum to 1, and could be negative), so the results were
@@ -292,15 +438,14 @@ sum to 1, and each analysis is the weighted version of the analysis with
 exact matching (see ``match`` in :func:`quail.analyze`).
 
 The values below are for ``quail.load_example_data('naturalistic')`` with
-``features=['topics']``, averaged over the 17 subjects. The "before" column
-was computed with the last commit before this change (10d594b), not with the
-``master`` branch.
+``match='smooth'`` and ``features=['topics']``, averaged over the 17
+subjects.
 
 .. list-table::
    :header-rows: 1
 
    * - Value
-     - Before
+     - 0.2.2
      - 0.3.0
    * - accuracy
      - 0.1614
@@ -308,6 +453,9 @@ was computed with the last commit before this change (10d594b), not with the
    * - serial position curve, lowest and highest value
      - -0.0135, 0.2974
      - 0.3816, 0.5170
+   * - probability of first recall, first position
+     - 0.0596 (the same as the serial position curve)
+     - 0.0308
    * - lag-CRP, lag -1 and lag +1
      - 0, 0
      - 0.0371, 0.0371
@@ -317,6 +465,9 @@ was computed with the last commit before this change (10d594b), not with the
    * - lag-CRP, lag +1, ``distance='correlation'``
      - 0
      - 0.0824
+   * - fingerprint
+     - 0
+     - ``ValueError``
 
 With the default arguments the distance of the ``topics`` feature of this
 data set is the euclidean distance, the similarity is
@@ -344,12 +495,16 @@ Figures
 ~~~~~~~
 
 - Error bars are reproducible. The bootstrapped confidence intervals of line
-  and bar plots use ``seed=0`` unless a ``seed`` is passed; before, they
-  differed slightly from one call to the next. The reason is that the same
-  data should give the same figure.
+  and bar plots use ``seed=0`` unless a ``seed`` is passed; in 0.2.2 they
+  differed from one call to the next. Measured on the serial position curve
+  of two groups of lists (``listgroup=['early']*4 + ['late']*4``), drawn
+  twice: the error bands of the two figures differ in 0.2.2 and are
+  identical in 0.3.0.
 - Default colors. With two or more groups, the colors are spread over the
-  whole viridis palette; before, neighboring groups got neighboring, similar
-  colors. The reason is that the groups are easier to tell apart.
+  viridis palette; 0.2.2 did not set colors, so groups got the default
+  colors of seaborn and matplotlib. For the two lines of the figure above:
+  ``#1f77b4`` and ``#ff7f0e`` in 0.2.2 (with seaborn 0.13.2 and matplotlib
+  3.9), ``#31688e`` and ``#35b779`` in 0.3.0.
 - The x axis of lag-CRP plots spans all lags with data (see above), and
   positions and lags have whole-number ticks.
 - quail no longer changes matplotlib's global color cycle when it draws a

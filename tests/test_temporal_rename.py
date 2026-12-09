@@ -248,9 +248,16 @@ def test_saving_writes_temporal(tmp_path, no_warnings):
         assert again.feature_names == egg.feature_names
     fegg = load_fegg(os.path.join(DEV, 'fingerprint.fegg'))
     fegg.save(str(tmp_path / 'fingerprint.fegg'))
+    # the saved table is a dictionary of plain objects (no DataFrame: see
+    # tests/test_fix_portable_fegg.py), with the column labels in a list
     saved = joblib.load(str(tmp_path / 'fingerprint.fegg'))
-    assert 'temporal' in saved['data'].columns
-    assert 'Temporal' not in saved['data'].columns
+    columns = saved['data']['columns']['levels'][0]['labels']
+    assert columns == list(fegg.data.columns)
+    assert 'temporal' in columns
+    assert 'Temporal' not in columns
+    again = load_fegg(str(tmp_path / 'fingerprint.fegg'))
+    assert 'temporal' in again.data.columns
+    assert 'Temporal' not in again.data.columns
 
 
 # -- eggs saved by quail 0.2.x (HDF5) ------------------------------------------

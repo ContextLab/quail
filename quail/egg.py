@@ -11,6 +11,138 @@ from .helpers import (list2pd, default_dist_funcs, crack_egg, fill_missing,
                       expand_listgroup, add_rec_temporal,
                       convert_old_temporal, old_temporal_alias)
 
+# -- the fried egg file format -------------------------------------------------
+#
+# Version 2 (quail 0.3.0).  A fried egg file is a dictionary saved with
+# joblib that holds only plain Python objects and numpy arrays, so that a file
+# written with one version of pandas can be read with any other: a pickled
+# DataFrame cannot (pandas 2 cannot unpickle the string columns and labels of
+# pandas 3, for example).  The table of results is saved as the dictionary
+# that _frame_to_plain returns and is rebuilt by _frame_from_plain.
+#
+# Version 1 (development versions of quail 0.3.0, never released) saved the
+# DataFrame itself under 'data' and had no 'format_version'.  Such files still
+# load wherever pandas can unpickle them (see quail.load.load_fegg).
+FEGG_FORMAT_VERSION = 2
+
+# numpy kinds of the columns and index levels that are saved as numpy arrays:
+# booleans, integers, floats, complex numbers, times and time differences
+_PLAIN_KINDS = 'biufcmM'
+
+
+def _plain_dtype(dtype):
+    """The name of a numpy dtype that is saved as it is, None for the others"""
+    if isinstance(dtype, np.dtype) and dtype.kind in _PLAIN_KINDS:
+        return str(dtype)
+    return None
+
+
+def _plain_list(values):
+    """A list of Python objects, with the missing value of pandas as None"""
+    return [None if v is pd.NA else v for v in values.tolist()]
+
+
+def _index_to_plain(index):
+    if isinstance(index, pd.RangeIndex):
+        return {'kind': 'range', 'range': (index.start, index.stop, index.step),
+                'names': [index.name]}
+    levels = []
+    for i in range(index.nlevels):
+        level = index.get_level_values(i)
+        levels.append({'labels': _plain_list(level),
+                       'dtype': _plain_dtype(level.dtype)})
+    return {'kind': 'multi' if isinstance(index, pd.MultiIndex) else 'flat',
+            'levels': levels, 'names': list(index.names)}
+
+
+def _index_from_plain(saved):
+    names = list(saved['names'])
+    if saved['kind'] == 'range':
+        start, stop, step = saved['range']
+        return pd.RangeIndex(start, stop, step, name=names[0])
+    # labels without a saved dtype (strings, mixed labels) get the dtype the
+    # running pandas gives them: object in pandas 2, str in pandas 3
+    levels = [pd.Index(level['labels'], dtype=level['dtype'],
+                       tupleize_cols=False)
+              for level in saved['levels']]
+    if saved['kind'] == 'multi':
+        return pd.MultiIndex.from_arrays(levels, names=names)
+    return levels[0].rename(names[0])
+
+
+def _frame_to_plain(frame):
+    """
+    A DataFrame as a dictionary of plain Python objects and numpy arrays
+
+    'values' has one entry per column: a numpy array for boolean, numeric and
+    time columns, and a list of Python objects for every other column (text,
+    objects, and the extension types of pandas, whose missing values become
+    None).  'dtypes' has the numpy dtype name of each column saved as an
+    array, 'str' for text columns and 'object' for the others.  'index' and
+    'columns' hold the labels as lists (one per level), the level names, and
+    the numpy dtype name of numeric levels.  Labels and values that are not
+    numbers or text are saved as they are.
+    """
+    values, dtypes = [], []
+    for i in range(frame.shape[1]):
+        column = frame.iloc[:, i]
+        dtype = _plain_dtype(column.dtype)
+        if dtype is not None:
+            values.append(column.to_numpy())
+            dtypes.append(dtype)
+        else:
+            values.append(_plain_list(column))
+            is_text = (column.dtype != object
+                       and pd.api.types.is_string_dtype(column.dtype))
+            dtypes.append('str' if is_text else 'object')
+    return {'quail_table': FEGG_FORMAT_VERSION,
+            'values': values,
+            'dtypes': dtypes,
+            'index': _index_to_plain(frame.index),
+            'columns': _index_to_plain(frame.columns)}
+
+
+def _is_plain_frame(saved):
+    return (isinstance(saved, dict) and 'quail_table' in saved
+            and all(key in saved for key in ('values', 'dtypes', 'index', 'columns')))
+
+
+def _frame_from_plain(saved):
+    """The DataFrame that _frame_to_plain saved"""
+    index = _index_from_plain(saved['index'])
+    columns = _index_from_plain(saved['columns'])
+    values, dtypes = saved['values'], saved['dtypes']
+    if values and all(isinstance(v, np.ndarray) for v in values) \
+            and len(set(dtypes)) == 1:
+        # one block, as the analyses return
+        return pd.DataFrame(np.column_stack(values), index=index, columns=columns)
+    series = {}
+    for i, (column, dtype) in enumerate(zip(values, dtypes)):
+        if isinstance(column, np.ndarray):
+            series[i] = pd.Series(column, index=index)
+        elif dtype == 'str':
+            # text: the dtype the running pandas gives to text
+            series[i] = pd.Series(column, index=index,
+                                  dtype=None if len(column) else object)
+        else:
+            series[i] = pd.Series(column, index=index, dtype=object)
+    frame = pd.DataFrame(series, index=index)
+    frame.columns = columns
+    return frame
+
+
+def _written_by():
+    """The versions that wrote a file (to explain a file that cannot be read)"""
+    import platform
+    from importlib.metadata import version, PackageNotFoundError
+    try:
+        quail_version = version('quail')
+    except PackageNotFoundError:
+        quail_version = None
+    return {'quail': quail_version, 'pandas': pd.__version__,
+            'numpy': np.__version__, 'python': platform.python_version()}
+
+
 class Egg(object):
     """
     Data object for the quail package
@@ -762,7 +894,15 @@ class FriedEgg(object):
         Save method for the FriedEgg object
 
         The data will be saved as a 'fegg' file, which is a dictionary containing
-        the elements of a FriedEgg saved using `joblib`.
+        the elements of a FriedEgg saved using `joblib`.  The file holds no
+        pandas object, so it can be read with any version of pandas that quail
+        supports, whichever version wrote it: the table of results (`data`)
+        is saved as a dictionary with its values (one numpy array or list per
+        column), the labels and names of its index and of its columns, and
+        the dtype of each column, and `quail.load` rebuilds the DataFrame.
+        The key 'format_version' is the version of this layout and
+        'written_by' the versions of quail, pandas, numpy and Python that
+        wrote the file.  (`meta` is saved as it is.)
 
         Parameters
         ----------
@@ -776,8 +916,14 @@ class FriedEgg(object):
 
         """
 
+        data = self.data
+        if isinstance(data, pd.DataFrame):
+            data = _frame_to_plain(data)
+
         egg = {
-            'data' : self.data,
+            'format_version' : FEGG_FORMAT_VERSION,
+            'written_by' : _written_by(),
+            'data' : data,
             'analysis' : self.analysis,
             'list_length' : self.list_length,
             'n_lists' : self.n_lists,

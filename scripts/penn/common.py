@@ -144,10 +144,52 @@ def _isnan(x):
 
 # numbers computed from the raw codes -----------------------------------------
 
+def same_item_positions(items):
+    """{first position: [later positions]} (1-based) of the items that occur
+    more than once in a list of presented items; {} if none does"""
+    first, later = {}, {}
+    for pos, item in enumerate(items, 1):
+        if item in first:
+            later.setdefault(first[item], []).append(pos)
+        else:
+            first[item] = pos
+    return later
+
+
+def kth_presentation(positions, same_item):
+    """
+    Recalled serial positions with the k-th recall of an item that was
+    presented more than once moved to its k-th presentation.
+
+    positions : serial positions (1-based) in order of recall, an item
+        presented more than once coded with its first position
+    same_item : {first position: [later positions]} or None
+
+    A recall beyond the number of presentations stays at the first position
+    (a repeat), as in quail's exact matching.
+    """
+    if not same_item:
+        return list(positions)
+    seen, out = {}, []
+    for x in positions:
+        k = seen.get(x, 0)
+        seen[x] = k + 1
+        places = [x] + list(same_item.get(x, []))
+        out.append(places[k] if k < len(places) else x)
+    return out
+
+
 def raw_summary(trials, repeat_codes=()):
     """
     Counts taken from the raw recall codes only (trial['raw'], trial['n_pos']),
     without looking at the items the converter built.
+
+    A trial of a list on which an item is presented more than once can carry
+    trial['same_item'] = {first position: [later positions of the same item]}
+    (see same_item_positions).  The file codes every recall of such an item
+    with its first position; quail's exact matching takes the k-th recall of
+    the item as a recall of its k-th presentation (and a further recall as a
+    repeat of the first), so the codes are read the same way here.
     """
     subjects, grouped = group_by_subject(trials)
     n_pos = max(t['n_pos'] for t in trials)
@@ -161,6 +203,7 @@ def raw_summary(trials, repeat_codes=()):
             positive = [x for x in raw if x > 0]
             if any(x > t['n_pos'] for x in positive):
                 raise ValueError('serial position beyond the list length: %r' % (raw,))
+            positive = kth_presentation(positive, t.get('same_item'))
             n_rep += sum(1 for x in raw if x in repeat_codes)
             n_rep += len(positive) - len(set(positive))
             n_intr += sum(1 for x in raw if x <= 0 and x not in repeat_codes)

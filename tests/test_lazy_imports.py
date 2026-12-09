@@ -103,12 +103,21 @@ def test_module_extra_matches_metadata(module):
     assert _lazy.install_command(extra) == 'pip install "quail[%s]"' % extra
 
 
+# extras that hold development tooling only (running the tests, building the
+# documentation): quail never imports their packages at run time, so the lazy
+# importer has no entry for them.  They are listed by name on purpose: a new
+# extra fails test_every_extra_is_reachable until it is either given entries
+# in the lazy importer's table or added here.
+DEVELOPMENT_EXTRAS = {'test', 'docs'}
+
+
 def test_every_extra_is_reachable():
-    # each extra of quail (other than the one for running the tests) holds
+    # each extra of quail that provides optional run-time functionality holds
     # only packages that some entry of the table leads to
     declared = set(importlib.metadata.metadata('quail').get_all('Provides-Extra'))
-    assert set(_lazy.EXTRA_FOR_MODULE.values()) == declared - {'test'}
-    for extra in declared - {'test'}:
+    assert DEVELOPMENT_EXTRAS <= declared
+    assert set(_lazy.EXTRA_FOR_MODULE.values()) == declared - DEVELOPMENT_EXTRAS
+    for extra in declared - DEVELOPMENT_EXTRAS:
         wanted = {canonicalize_name(Requirement(r).name)
                   for r in _lazy.lazy.extra_requirements(extra)}
         reached = {canonicalize_name(_lazy.DISTRIBUTION_FOR_MODULE.get(m, m))

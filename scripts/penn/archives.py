@@ -1,6 +1,11 @@
-"""Where each Penn archive came from: citation exactly as on the Penn "Data Archive" page
-(as recorded in notes/penn/catalog.json), the Wayback Machine URL it was fetched from, the
-Wayback timestamp and the sha256 of the .tgz file."""
+"""Where each Penn archive came from: citation as on the Penn "Data Archive" page (as
+recorded in notes/penn/catalog.json), the Wayback Machine URL it was fetched from, the
+Wayback timestamp and the sha256 of the .tgz file.
+
+Five citations differ from the page, after a check against the Crossref and PubMed records
+of the papers: PolyEtal11 (title "scale insensitivity", journal name), ZaroEtal06 (seventh
+author instead of "et al."), PolyEtalTulv (issue number), MillEtal12a (initials "E. M.",
+journal name) and LohnKaha14b (journal name)."""
 
 ARCHIVES = {'PEERS': {'citation': 'The entirety of the PEERS 1-3 behavioral dataset is available here.',
            'source_url': 'http://web.archive.org/web/20221017032043id_/https://memory.psych.upenn.edu/files/PEERS.data.tgz',
@@ -31,20 +36,20 @@ ARCHIVES = {'PEERS': {'citation': 'The entirety of the PEERS 1-3 behavioral data
                 'wayback_timestamp': '20240727121923',
                 'sha256': 'f6239bea3c5b08001fbbee89673de0c6f0a98b8dd232819fdb401665a602b206'},
  'LohnKaha14b': {'citation': 'Lohnas, L. J. and Kahana, M. J. (2014). Compound cuing in free recall. Journal '
-                             'of Experimental Psychology: Learning, Memory and Cognition, 40 (1), 12–24. ( '
+                             'of Experimental Psychology: Learning, Memory, and Cognition, 40 (1), 12–24. ( '
                              'pdf, data )',
                  'source_url': 'http://web.archive.org/web/20190615234021id_/http://memory.psych.upenn.edu/files/pubs/LohnKaha12a.data.tgz',
                  'wayback_timestamp': '20190615234021',
                  'sha256': '288f68757972f51509acc5f4d3ef3ff25fb6b64b12beb0b0fc1ddcf7b8d0cebf'},
- 'MillEtal12a': {'citation': 'Miller, J. F., Lazarus, E., Polyn, S. M., and Kahana, M. J. (2013). Spatial '
+ 'MillEtal12a': {'citation': 'Miller, J. F., Lazarus, E. M., Polyn, S. M., and Kahana, M. J. (2013). Spatial '
                              'clustering during memory search. Journal of Experimental Psychology: Learning, '
-                             'Memory and Cognition, 39 (3), 773–781. ( pdf, data )',
+                             'Memory, and Cognition, 39 (3), 773–781. ( pdf, data )',
                  'source_url': 'http://web.archive.org/web/20190615235201id_/http://memory.psych.upenn.edu/files/pubs/MillEtal12a.data.tgz',
                  'wayback_timestamp': '20190615235201',
                  'sha256': 'cfb1e69eb9f40e278f688aa8918e9e43a4d4e1139b272f819d9edb0b300102e9'},
  'PolyEtal11': {'citation': 'Polyn, S. M., Erlikhman, G., and Kahana, M. J. (2011). Semantic cuing and the '
-                            'scale-insensitivity of recency and contiguity. Journal Experimental Psychology: '
-                            'Learning, Memory and Cognition, 37 (3), 766-775. ( pdf, data )',
+                            'scale insensitivity of recency and contiguity. Journal of Experimental Psychology: '
+                            'Learning, Memory, and Cognition, 37 (3), 766-775. ( pdf, data )',
                 'source_url': 'http://web.archive.org/web/20190616000051id_/http://memory.psych.upenn.edu/files/pubs/PolyEtal11.data.tgz',
                 'wayback_timestamp': '20190616000051',
                 'sha256': 'f60a2cc2dd15d759824edb199ebb725f694ae34ffb37d735b216b5567c233d56'},
@@ -61,7 +66,7 @@ ARCHIVES = {'PEERS': {'citation': 'The entirety of the PEERS 1-3 behavioral data
                 'wayback_timestamp': '20190616033640',
                 'sha256': '9f7f7e400ebe55ee01cb05f55844960f33d9d499fb59376619854bcd62a8a795'},
  'PolyEtalTulv': {'citation': 'Polyn, S. M., Norman, K. A., and Kahana, M. J. (2009b). Task context and '
-                              'organization in free recall. Neuropsychologia, 47, 2158-2163. ( pdf, data )',
+                              'organization in free recall. Neuropsychologia, 47 (11), 2158-2163. ( pdf, data )',
                   'source_url': 'http://web.archive.org/web/20190616033706id_/http://memory.psych.upenn.edu/files/pubs/PolyEtalTulv.data.tgz',
                   'wayback_timestamp': '20190616033706',
                   'sha256': '2a4b5d9b14ee3b5d2d8a9def5f15d5b9a8744894b3668bdf3776028d12803c1f'},
@@ -79,7 +84,7 @@ ARCHIVES = {'PEERS': {'citation': 'The entirety of the PEERS 1-3 behavioral data
                 'wayback_timestamp': '20190616065334',
                 'sha256': 'd155104c9ee4aedd2cecce193323e9a4cd674fa18f1bd8925b4f80a545461368'},
  'ZaroEtal06': {'citation': 'Zaromb, F. M., Howard, M. W., Dolan, E. D., Sirotin, Y. B., Tully, M., '
-                            'Wingfield, A., et al. (2006). Temporal associations and prior-list intrusions '
+                            'Wingfield, A., and Kahana, M. J. (2006). Temporal associations and prior-list intrusions '
                             'in free recall. Journal of Experimental Psychology: Learning, Memory, and '
                             'Cognition, 32 (4), 792–804. ( pdf, data )',
                 'source_url': 'http://web.archive.org/web/20190616175934id_/http://memory.psych.upenn.edu/files/pubs/ZaroEtal06.data.tgz',

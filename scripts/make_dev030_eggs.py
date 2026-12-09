@@ -15,13 +15,23 @@ old code saved, for tests/test_temporal_rename.py:
     fingerprint.fegg   FriedEgg.save of the fingerprint of automatic.egg
     truth.json         results the old code computed from these eggs
 
-usage: PYTHONPATH=<checkout of 8520ee4> python scripts/make_dev030_eggs.py
+whole.egg and fingerprint.fegg hold pickled DataFrames, as the old code wrote
+them.  pandas reads the pickles of earlier versions but not always those of
+later ones (pandas 2 cannot read the text labels of a DataFrame pickled by
+pandas 3), so this script must be run with the oldest pandas that quail
+supports with numpy 2 (pandas 2.2.2, numpy 2.0): the files then load with
+every supported version.  It refuses to run with pandas 3 or later.
+
+usage, in an environment with pandas==2.2.2 and numpy==2.0.*:
+    pip install -e <checkout of 8520ee4>
+    python scripts/make_dev030_eggs.py
 """
 import json
 import os
 import warnings
 
 import joblib
+import pandas as pd
 import quail
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -38,6 +48,9 @@ if __name__ == '__main__':
     warnings.simplefilter('ignore')
     assert 'Temporal' in quail.Egg(pres=[[['a']]], rec=[[['a']]]).feature_names, \
         'this script must be run with the development code (commit 8520ee4)'
+    assert int(pd.__version__.split('.')[0]) < 3, \
+        'run this script with pandas 2.2.2: files written with pandas %s ' \
+        'could not be read with pandas 2' % pd.__version__
     os.makedirs(OUT, exist_ok=True)
     truth = {}
 

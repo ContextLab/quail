@@ -7,7 +7,8 @@ are not in this repository.
 ## Where the data come from
 
 Every archive was fetched from a Wayback Machine copy of `memory.psych.upenn.edu/files/...`.
-`archives.py` records, for each archive, the citation as it appears on the archive page, the
+`archives.py` records, for each archive, the citation as it appears on the archive page (five
+citations were corrected against the Crossref and PubMed records; its docstring lists them), the
 Wayback URL, the Wayback timestamp and the sha256 of the `.tgz` file; the same four values are
 written into the `meta` of every egg. `notes/penn/catalog.md` documents the file formats, and
 `notes/penn/not_fetched.md` lists the datasets that could not be downloaded.

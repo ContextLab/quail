@@ -7,7 +7,8 @@ import warnings
 import pandas as pd
 import numpy as np
 import joblib
-from .egg import Egg, FriedEgg
+from .egg import (Egg, FriedEgg, FEGG_FORMAT_VERSION, _is_plain_frame,
+                  _frame_from_plain)
 from .helpers import stack_eggs, convert_old_temporal
 from ._lazy import lazy_import
 
@@ -98,9 +99,42 @@ def _read_saved(filepath, extension, kind):
     try:
         return filepath, joblib.load(filepath)
     except Exception as e:
+        if _raised_in_pandas(e):
+            raise ValueError(_pandas_mismatch_message(filepath, kind, e)) from e
         raise ValueError(repr(filepath) + " is not a quail " + kind +
                          " (it could not be read: " + type(e).__name__ + ": " +
                          str(e) + ")") from e
+
+def _raised_in_pandas(error):
+    """Tells whether an error of joblib.load came from unpickling a pandas object"""
+    tb = error.__traceback__
+    while tb is not None:
+        module = tb.tb_frame.f_globals.get('__name__') or ''
+        if module == 'pandas' or module.startswith('pandas.'):
+            return True
+        tb = tb.tb_next
+    # the compiled parts of pandas leave no Python frame
+    text = type(error).__module__ + ' ' + str(error)
+    return 'pandas' in text or 'StringDtype' in text
+
+def _pandas_mismatch_message(filepath, kind, error):
+    text = str(error)
+    if 'StringDtype' in text:
+        writer = ("it was written with pandas 3 or later (it holds text "
+                  "labels or columns in the string type of pandas 3)")
+    else:
+        writer = ("it was written with another version of pandas (the file "
+                  "does not say which)")
+    return (repr(filepath) + " could not be read with the installed pandas (" +
+            pd.__version__ + "): the file holds a pickled pandas object, as "
+            "written by a development version of quail 0.3.0 or by pickling "
+            "the " + kind + " whole, and " + writer + ". To convert it, open "
+            "it once where the pandas that wrote it and quail 0.3.0 or later "
+            "are installed and save it again: "
+            "quail.load(path).save(path). Files that quail 0.3.0 saves hold "
+            "no pandas object and can be read with every version of pandas "
+            "that quail supports. (The error was " + type(error).__name__ +
+            ": " + " ".join(text.split())[:300] + ")")
 
 def _read_egg(filepath, derive_rec_temporal=False):
     """
@@ -178,8 +212,8 @@ def load_fegg(filepath, update=True):
         out.
 
     update : bool
-        Has no effect: there is only one fried egg format. Kept so that
-        existing calls keep working.
+        Has no effect: a fried egg is always returned in the current form.
+        Kept so that existing calls keep working.
 
     Returns
     ----------
@@ -197,11 +231,35 @@ def load_fegg(filepath, update=True):
     an ImportError naming the command to run, `pip install "quail[legacy]"`.
     Files saved by this version of quail need neither package.
 
+    Fried eggs saved by quail 0.3.0 hold no pandas object: they can be read
+    with any version of pandas that quail supports, whichever version wrote
+    them. A file that holds a pickled DataFrame (written by a development
+    version of quail 0.3.0) loads where the installed pandas can unpickle
+    it; where it cannot, a ValueError says how to convert the file.
+
     """
     filepath, saved = _read_saved(filepath, '.fegg', 'fried egg')
     if isinstance(saved, FriedEgg):
         return _convert_old_fegg(saved)
     if isinstance(saved, dict) and 'data' in saved and 'analysis' in saved:
+        saved = dict(saved)
+        version = saved.pop('format_version', 1)
+        saved.pop('written_by', None)
+        if not isinstance(version, int) or version > FEGG_FORMAT_VERSION:
+            raise ValueError(
+                repr(filepath) + " was saved in version " + repr(version) +
+                " of the fried egg format, by a later version of quail than "
+                "this one (which reads up to version " +
+                str(FEGG_FORMAT_VERSION) + "). Update quail to read it.")
+        # version 2: the table is a dictionary of plain objects; version 1
+        # (development versions of quail 0.3.0): the DataFrame itself
+        if _is_plain_frame(saved['data']):
+            try:
+                saved['data'] = _frame_from_plain(saved['data'])
+            except Exception as e:
+                raise ValueError(repr(filepath) + " is not a quail fried egg "
+                                 "(its table could not be rebuilt: " +
+                                 type(e).__name__ + ": " + str(e) + ")") from e
         try:
             return _convert_old_fegg(FriedEgg(**saved))
         except TypeError as e:

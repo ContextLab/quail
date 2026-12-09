@@ -74,6 +74,43 @@ jobs:
         python -c "import quail; print(quail.__version__); quail.load_example_data()"
         pytest tests/ -v --tb=short
 
+  # The documentation must build without warnings, and the code in the README
+  # and in the tutorial notebooks must run. The speech decoding tutorial is
+  # skipped here: it needs openai-whisper (and with it PyTorch), which the
+  # test job installs.
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # tests must never install optional packages by themselves
+      SNOOZY_AUTO_INSTALL: "0"
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y pandoc
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        # legacy (h5py, hdf5plugin): needed to run the legacy eggs tutorial
+        pip install ".[docs,test,legacy]"
+
+    - name: Build the documentation
+      run: |
+        sphinx-build -W --keep-going -b html docs docs/_build/html
+
+    - name: Test the README, the tutorials and the API reference
+      run: |
+        pytest tests/test_docs.py -q
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 30

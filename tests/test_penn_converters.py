@@ -18,8 +18,20 @@ import pytest
 
 import quail
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                os.pardir, 'scripts', 'penn'))
+PENN = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                    os.pardir, 'scripts', 'penn')
+
+# the converters are scripts of the repository, not part of the installed
+# package: where the tests run without them (a copy of tests/ next to an
+# installed wheel, for example) there is nothing to test here.  When the
+# folder is present the imports below are not guarded, so a converter that
+# fails to import is an error, not a skip.
+if not os.path.isfile(os.path.join(PENN, 'common.py')):
+    pytest.skip('the Penn converters (scripts/penn) are not available: '
+                'looked in ' + os.path.normpath(PENN),
+                allow_module_level=True)
+
+sys.path.insert(0, PENN)
 
 import common  # noqa: E402
 import convert_all  # noqa: E402
@@ -313,6 +325,48 @@ def test_raw_summary_counts_repeats_and_repeat_codes():
     np.testing.assert_allclose(s['spc'], [[0.5, 0, 0.5, 0]])
     with pytest.raises(ValueError):
         common.raw_summary([dict(subject=1, raw=[5], n_pos=4)])
+
+
+def test_same_item_positions_and_kth_presentation():
+    assert common.same_item_positions(['a', 'b', 'c']) == {}
+    assert common.same_item_positions(['a', 'b', 'a', 'c', 'b', 'a']) == {1: [3, 6], 2: [5]}
+    # the file codes every recall of a twice-presented item with its first
+    # position: the second recall is the second presentation, a third is a repeat
+    assert common.kth_presentation([5, 2, 5, 5], {5: [9]}) == [5, 2, 9, 5]
+    assert common.kth_presentation([5, 2, 5], None) == [5, 2, 5]
+
+
+def test_twice_presented_item_validates_against_quail():
+    # d is presented at positions 2 and 4 and recalled twice (coded 2 both times)
+    words = ['c', 'd', 'e', 'd']
+    trials = [dict(subject=1, n_pos=4, raw=[2, 1, 2], info={},
+                   same_item=common.same_item_positions(words),
+                   pres=[dict(item=w) for w in words],
+                   resp=[common.response(pos=x, item=w)
+                         for w, x in (('d', 2), ('c', 1), ('d', 2))])]
+    s = common.raw_summary(trials)
+    assert s['n_repeats'] == 0
+    np.testing.assert_allclose(s['spc'], [[1, 1, 0, 1]])
+    without = common.raw_summary([dict(trials[0], same_item=None)])
+    assert without['n_repeats'] == 1
+    np.testing.assert_allclose(without['spc'], [[1, 1, 0, 0]])
+    egg = common.build_egg(trials, {})
+    result = common.validate(egg, trials)
+    assert result['n_repeats'] == 0 and result['accuracy'] == pytest.approx(0.75)
+
+
+def test_howard2007_lists_with_a_repeated_word_validate():
+    if not RAW or not os.path.isdir(os.path.join(RAW, 'HowaEtal07')):
+        pytest.skip('QUAIL_PENN_RAW is not set or has no folder HowaEtal07')
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        egg, trials, repeat_codes = convert_all.convert('howard2007', RAW)
+        result = common.validate(egg, trials, repeat_codes)
+    coded = sum(len(p) - len(set(p)) for p in ([x for x in t['raw'] if x > 0] for t in trials))
+    assert (result['n_subjects'], result['n_trials']) == (293, 14017)
+    # repeats in the codes of the file: 3466; 721 of them are second recalls
+    # of a twice-presented word, which quail takes as its second presentation
+    assert coded == 3466 and result['n_repeats'] == 2745
 
 
 def test_save_and_reload(tmp_path):

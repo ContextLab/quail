@@ -15,7 +15,7 @@ This installs quail with its core requirements:
 + scipy>=1.10.0
 + matplotlib>=3.5.0
 + seaborn>=0.13.0
-+ pandas>=2.1.0
++ pandas>=2.2.2
 + joblib>=1.3.0
 + snoozy>=0.1.0
 
