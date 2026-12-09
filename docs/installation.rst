@@ -3,50 +3,84 @@
 Installation
 ============
 
-To install quail in the recommended way, run:
+quail needs Python 3.10 or later. To install it, run:
 
 .. code-block:: bash
 
     pip install quail
 
-This will install quail with basic functionality.  To install with speech decoding dependencies (Note: you will still need to install ffmpeg manually on your computer since it is not pip installable):
+This installs quail with its core requirements:
+
++ numpy>=2.0.0
++ scipy>=1.10.0
++ matplotlib>=3.5.0
++ seaborn>=0.13.0
++ pandas>=2.2.2
++ joblib>=1.3.0
++ snoozy>=0.1.0
+
+Optional features
+-----------------
+
+Some features need further packages, which are grouped into "extras":
+
+.. list-table::
+   :header-rows: 1
+
+   * - Extra
+     - Packages
+     - Needed for
+   * - ``speech-decoding``
+     - openai-whisper
+     - :func:`quail.decode_speech`
+   * - ``efficient-learning``
+     - sqlalchemy
+     - :func:`quail.loadEL`
+   * - ``legacy``
+     - h5py, hdf5plugin
+     - loading eggs saved by quail 0.2.x
+   * - ``docs``
+     - sphinx, furo, nbsphinx, nbclient, nbformat, ipykernel
+     - building this documentation
+   * - ``test``
+     - pytest, pytest-cov
+     - running the tests
+
+Extras are installed by naming them in square brackets:
 
 .. code-block:: bash
 
-    pip install quail[speech-decoding]
+    pip install "quail[speech-decoding]"
+    pip install "quail[speech-decoding,efficient-learning]"
 
-For CDL users, you can install speech decoding and efficient learning capabilities like this:
+If a package of the first three extras is missing when a function first needs
+it, quail installs it at that point. See :doc:`tutorial/optional_dependencies`
+for details and for how to turn this off.
 
-.. code-block:: bash
+Speech decoding also needs `ffmpeg <https://ffmpeg.org/>`_, which pip cannot
+install. Install it with your system's package manager, for example
+``brew install ffmpeg`` or ``apt install ffmpeg``.
 
-    pip install quail[speech-decoding, efficient-learning]
+Installing from the repository
+------------------------------
 
-To install directly from this repo (not recommended, but you'll get the "bleeding edge" version of the code):
+To install the development version:
 
 .. code-block:: bash
 
     git clone https://github.com/ContextLab/quail.git
-
-Then, navigate to the folder and type:
-
-.. code-block:: bash
-
+    cd quail
     pip install -e .
 
-Requirements
-------------
-
-+ python>=3.6
-+ pandas>=2.0.0
-+ seaborn>=0.12.0
-+ matplotlib>=3.5.0
-+ scipy>=1.10.0
-+ numpy>=2.0.0
-+ joblib>=1.3.0
-+ pytest (for development)
-
-If installing from github (instead of pip), you must also install the requirements:
+Running the tests and building the documentation
+------------------------------------------------
 
 .. code-block:: bash
 
-    pip install -r requirements.txt
+    pip install -e ".[test]"
+    pytest
+
+    pip install -e ".[docs]"
+    sphinx-build -W --keep-going -b html docs docs/_build/html
+
+Building the documentation also needs `pandoc <https://pandoc.org/>`_.

@@ -3,7 +3,6 @@
 from quail.egg import Egg, FriedEgg
 import pytest
 import pandas as pd
-import six
 import matplotlib.pyplot as plt
 
 presented=[[['cat', 'bat', 'hat', 'goat'],['zoo', 'animal', 'zebra', 'horse']]]
@@ -14,7 +13,7 @@ def test_fried_egg_data_is_df():
     assert isinstance(fried_egg.data, pd.DataFrame)
 
 def test_fried_egg_analysis():
-    assert isinstance(fried_egg.analysis, six.string_types)
+    assert isinstance(fried_egg.analysis, str)
     assert fried_egg.analysis=='accuracy'
 
 def test_fried_egg_listlength():

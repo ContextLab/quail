@@ -42,7 +42,10 @@ for r in recalled:
 egg = Egg(pres=[[presented]],rec=[[recalled]])
 
 def test_fingerprint():
-    assert np.allclose(egg.analyze('fingerprint', features=['category']).data.values[0], np.array([0.91666667]))
+    # HORSE -> DOG: candidates CAT DOG SHOE at 0 0 1: 1 farther, 2 tied ->
+    # (1 + 1/2) / 2 = .75; DOG -> CAT: candidates CAT SHOE at 0 1 -> 1/1 = 1;
+    # mean .875 (was .91666667)
+    assert np.allclose(egg.analyze('fingerprint', features=['category']).data.values[0], np.array([0.875]))
 
 def test_fingerprint_permute_runs():
     assert egg.analyze('fingerprint', permute=True, n_perms=3)

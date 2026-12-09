@@ -10,48 +10,56 @@ The `automatic.egg` and `manual.egg` files contain data from:
 
 > Ziman, K., Heusser, A. C., Fitzpatrick, P. C., Field, C. E., & Manning, J. R. (2018). Is automatic speech-to-text transcription ready for use in psychological experiments? *Behavior Research Methods*, 50(6), 2597-2605. https://doi.org/10.3758/s13428-018-1037-4
 
-A description of the data format, along with documentation for loading in the data and carrying out the analyses from the paper may be found [here](http://cdl-quail.readthedocs.io/en/latest/tutorial.html).
+A description of the data format, along with documentation for loading in the data and carrying out the analyses from the paper may be found [here](https://cdl-quail.readthedocs.io/en/latest/tutorial.html).
 
-### Polyn et al. (2009) - Context Maintenance and Retrieval (CMR) model data
+### Polyn et al. (2009) and Murdock (1962): hosted data
 
-The `cmr.egg` file contains behavioral data from:
+Earlier versions of quail bundled the data of Polyn, Norman & Kahana (2009, *Psychological Review*) as `cmr.egg` and the data of Murdock (1962, *Journal of Experimental Psychology*) as `murd62.egg`. They are no longer in this folder: these and other free recall datasets are hosted in the Hugging Face repository [contextlab/data](https://huggingface.co/datasets/contextlab/data) and downloaded (once, then cached) with `quail.datasets`:
 
-> Polyn, S. M., Norman, K. A., & Kahana, M. J. (2009). A context maintenance and retrieval model of organizational processes in free recall. *Psychological Review*, 116(1), 129-156. https://doi.org/10.1037/a0014420
-
-This dataset contains 45 subjects who studied lists of 24 words each using either SIZE or ANIMACY encoding tasks. List types include:
-- **Control (Size)**: All items studied using the SIZE task
-- **Control (Animacy)**: All items studied using the ANIMACY task
-- **Shift**: Items alternated between SIZE and ANIMACY encoding tasks
-
-Features include: `item` (word), `task` (Size or Animacy), `temporal` (serial position), `wordpool_idx` (index into original wordpool), and `condition` (list type).
-
-Load this dataset with:
 ```python
 import quail
-egg = quail.load_example_data('cmr')
+quail.datasets.list_datasets()                     # names of the hosted datasets
+egg = quail.datasets.load_dataset('PolyEtal09b')   # Polyn, Norman & Kahana (2009)
 ```
 
-### Murdock (1962) - Serial position effect in free recall
+| Former name | Hosted datasets |
+|-|-|
+| `cmr` | `PolyEtal09b` (features `task`, `task_rt`, `listtype`, `itemno`, `session`, `temporal`; with intrusions, repeated recalls and recall times) |
+| `murd62` | one dataset per condition: `Murd62a-ll10pr2`, `Murd62a-ll15pr2`, `Murd62a-ll20pr1`, `Murd62a-ll20pr2`, `Murd62a-ll30pr1`, `Murd62a-ll40pr1` (list length 10 to 40, presentation rate 1 or 2 s per item) |
 
-The `murd62.egg` file contains behavioral data from:
+`quail.datasets.dataset_info(name)` gives the citation and a description of each dataset, and `egg.meta` describes the conversion from the source archive.
 
-> Murdock, B. B. (1962). The serial position effect of free recall. *Journal of Experimental Psychology*, 64(5), 482-488. https://doi.org/10.1037/h0045106
+### Manning et al. (2023) - Feature and order manipulations in free recall (FRFR)
 
-This classic dataset contains 7200 trials across 6 experimental conditions varying in list length and presentation rate:
+The `frfr.egg` file contains behavioral data from:
 
-| Condition | List Length | Presentation Rate | Trials |
-|-----------|-------------|-------------------|--------|
-| LL10-2s   | 10 items    | 2 sec/item        | 1200   |
-| LL15-2s   | 15 items    | 2 sec/item        | 1200   |
-| LL20-1s   | 20 items    | 1 sec/item        | 1200   |
-| LL20-2s   | 20 items    | 2 sec/item        | 1200   |
-| LL30-1s   | 30 items    | 1 sec/item        | 1200   |
-| LL40-1s   | 40 items    | 1 sec/item        | 1200   |
+> Manning, J. R., Whitaker, E. C., Fitzpatrick, P. C., Lee, M. R., Frantz, A. M., Bollinger, B. J., Romanova, D., Field, C. E., & Heusser, A. C. (2023). Feature and order manipulations in a free recall task affect memory for current and future lists. *PsyArXiv*. https://doi.org/10.31234/osf.io/erzfp
 
-Features include: `item`, `temporal` (serial position), `list_length`, `rate` (presentation rate in seconds), and `condition`.
+452 subjects, each of whom studied and recalled 16 lists of 16 words, in 11 conditions (named as in the paper): `feature-rich` (67 subjects), `reduced` (61), `reduced (early)` (42), `reduced (late)` (41), `category` (30), `size` (30), `length` (30), `first letter` (30), `color` (31), `location` (30) and `adaptive` (60). It was built by `scripts/make_frfr_egg.py` from the eggs that [ContextLab/FRFR-analyses](https://github.com/ContextLab/FRFR-analyses) uses (`code/dataloader.py`).
 
-Load this dataset with:
+Each item is a word (`item`) with the features of the `automatic` data: `category` (e.g. `FRUITS`), `size` (`small` or `large`), `firstLetter`, `wordLength`, `color` (RGB values) and `location` (onscreen position), and `temporal` (serial position, counted from 0; NaN for a recalled word that was not on the list). The egg's meta data hold, for each subject, the condition (`meta['condition']`), a label for each list (`meta['listgroup']`: `early` for lists 1-8 and `late` for lists 9-16; in the adaptive condition `init`, `random`, `destabilize` or `stabilize`) and the source file and index (`meta['source']`).
+
 ```python
 import quail
-egg = quail.load_example_data('murd62')
+egg = quail.load_example_data('frfr')
+# each subject's lists, by label
+spc = egg.analyze('spc', listgroup=egg.meta['listgroup'])
+```
+
+Subjects can also be grouped by condition (`subjgroup=egg.meta['condition']`), except in the adaptive condition, whose subjects got the batches of lists in different (counterbalanced) orders.
+
+### Heusser et al. (2021) - Recalls of a television episode (naturalistic)
+
+The `naturalistic.egg` file contains the data of:
+
+> Heusser, A. C., Fitzpatrick, P. C., & Manning, J. R. (2021). Geometric models reveal behavioural and neural signatures of transforming naturalistic experiences into episodic memories. *Nature Human Behaviour*, 5, 905-919. https://doi.org/10.1038/s41562-021-01051-6
+
+17 subjects watched the first episode of BBC's *Sherlock* and then recounted it aloud (the experiment of Chen et al., 2017, *Nature Neuroscience*, https://doi.org/10.1038/nn.4450). A topic model and a hidden Markov model turned the video into 30 events and each recall into 10 to 29 events, each a 100-dimensional topic vector. It was built by `scripts/make_naturalistic_egg.py` from `data/processed/video_events.npy` and `recall_events.npy` of [ContextLab/sherlock-topic-model-paper](https://github.com/ContextLab/sherlock-topic-model-paper) at commit `81f90b8`.
+
+Each subject has one list. Presented items: the video events (`item` and `temporal` = the event's index, `topics` = its topic vector). Recalled items: the subject's recall events in order (`topics` = the recall event's topic vector; `item` and `temporal` = the index of the video event it correlates with most, the paper's matching rule). The distance function of `topics` is `correlation`, as in the paper:
+
+```python
+import quail
+egg = quail.load_example_data('naturalistic')
+spc = egg.analyze('spc', match='best', features=['topics'])
 ```

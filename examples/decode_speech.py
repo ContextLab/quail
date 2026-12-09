@@ -4,7 +4,9 @@
 Decode speech
 =============================
 
-This example plots free recall accuracy for a single subject.
+This example transcribes an audio recording of spoken recall with OpenAI
+Whisper. It needs the openai-whisper package (the "speech-decoding" extra of
+quail) and ffmpeg.
 
 """
 
@@ -12,12 +14,15 @@ This example plots free recall accuracy for a single subject.
 # License: MIT
 
 #import
+import os
 import quail
 
-# decode speech
-recall_data = quail.decode_speech('../data/sample.wav', save=True,
-                                  speech_context=['DONKEY', 'PETUNIA'],
-                                  keypath='path/to/key.json')
+# the recording that comes with the repository
+audio = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'sample.wav')
+
+# decode speech: a list of (WORD, ONSET, OFFSET) tuples, times in seconds
+recall_data = quail.decode_speech(audio, model_size='tiny', temperature=0, fp16=False)
 
 # print results
-print(recall_data)
+for word, onset, offset in recall_data:
+    print(word, onset, offset)

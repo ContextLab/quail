@@ -5,7 +5,6 @@ from quail.egg import Egg, FriedEgg
 from quail.load import load_example_data
 import pytest
 import pandas as pd
-import six
 
 # generate some fake data
 presented = ['CAT', 'DOG', 'SHOE', 'HORSE']
@@ -122,7 +121,7 @@ class TestEggDataFrameInput:
                       {'item': 'BAT', 'category': 'animal'}]]
         rec_data = [[{'item': 'DOG', 'category': 'animal'},
                      {'item': 'CAT', 'category': 'animal'}],
-                    [{'item': 'BAT', 'category': 'animal'}]]
+                    [{'item': 'BAT', 'category': 'animal'}, None]]  # one recall: padded
 
         # Create MultiIndex DataFrames
         index = pd.MultiIndex.from_tuples([(0, 0), (0, 1)], names=['subject', 'list'])

@@ -1,49 +1,50 @@
-
-
 .. _tutorial:
 
-How to use the Quail package
-============================
+Tutorials
+=========
 
-The Egg data object
--------------------
+The tutorials are Jupyter notebooks. They are in the ``docs/tutorial`` folder
+of the `repository <https://github.com/ContextLab/quail>`_.
 
-.. toctree::
-   :maxdepth: 2
-
-   tutorial/egg.ipynb
-
-Basic analysis and plotting
----------------------------
+The basics
+----------
 
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
 
-   tutorial/basic_analyze_and_plot.ipynb
+   tutorial/egg
+   tutorial/basic_analyze_and_plot
+   tutorial/advanced_plotting
+   tutorial/fingerprint
 
-More advanced plotting
-----------------------
-
-.. toctree::
-   :maxdepth: 2
-
-   tutorial/advanced_plotting.ipynb
-
-Setting up speech decoding
---------------------------
+Analyses
+--------
 
 .. toctree::
-  :maxdepth: 2
+   :maxdepth: 1
 
-  tutorial/speech_decoding.ipynb
+   tutorial/analysis_options
+   tutorial/recall_timing
+   tutorial/naturalistic
+   tutorial/optimal_presenter
 
-What is a "memory fingerprint"?
--------------------------------
+Plotting
+--------
 
 .. toctree::
-  :maxdepth: 2
+   :maxdepth: 1
 
-  tutorial/fingerprint.ipynb
+   tutorial/plotting_panels
+
+Getting data in
+---------------
+
+.. toctree::
+   :maxdepth: 1
+
+   tutorial/speech_decoding
+   tutorial/legacy_eggs
+   tutorial/optional_dependencies
 
 Example datasets
 ----------------
@@ -52,8 +53,8 @@ Quail includes several classic free recall datasets for demonstration and testin
 These tutorials show how to load and analyze these datasets.
 
 .. toctree::
-  :maxdepth: 2
+   :maxdepth: 1
 
-  tutorial/murdock_1962
-  tutorial/cmr_polyn_2009
-  tutorial/frfr_heusser_2018
+   tutorial/murdock_1962
+   tutorial/cmr_polyn_2009
+   tutorial/frfr_heusser_2018

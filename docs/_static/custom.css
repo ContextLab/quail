@@ -1,0 +1,23 @@
+/* Tables in the outputs of the tutorial notebooks (pandas DataFrames):
+   use the colors of the theme, so that they are readable in the light and
+   in the dark mode. */
+div.nboutput.container div.output_area.rendered_html table,
+.jp-RenderedHTMLCommon table {
+    color: var(--color-foreground-primary);
+}
+div.nboutput.container div.output_area.rendered_html thead,
+.jp-RenderedHTMLCommon thead {
+    border-bottom: 1px solid var(--color-foreground-border);
+}
+div.nboutput.container div.output_area.rendered_html tbody tr:nth-child(odd),
+.jp-RenderedHTMLCommon tbody tr:nth-child(odd) {
+    background: var(--color-background-secondary);
+}
+div.nboutput.container div.output_area.rendered_html tbody tr:nth-child(even),
+.jp-RenderedHTMLCommon tbody tr:nth-child(even) {
+    background: var(--color-background-primary);
+}
+div.nboutput.container div.output_area.rendered_html tbody tr:hover,
+.jp-RenderedHTMLCommon tbody tr:hover {
+    background: var(--color-background-hover);
+}

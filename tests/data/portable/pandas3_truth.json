@@ -1,0 +1,990 @@
+{
+ "written_by": {
+  "pandas": "3.1.2",
+  "numpy": "2.5.5",
+  "python": "3.12.11"
+ },
+ "timed.egg": {
+  "pres": [
+   [
+    {
+     "item": "cat",
+     "category": "animal",
+     "length": 3,
+     "vector": [
+      3.0,
+      0.0
+     ],
+     "temporal": 0
+    },
+    {
+     "item": "dog",
+     "category": "animal",
+     "length": 3,
+     "vector": [
+      3.0,
+      1.0
+     ],
+     "temporal": 1
+    },
+    {
+     "item": "pear",
+     "category": "fruit",
+     "length": 4,
+     "vector": [
+      4.0,
+      2.0
+     ],
+     "temporal": 2
+    },
+    {
+     "item": "plum",
+     "category": "fruit",
+     "length": 4,
+     "vector": [
+      4.0,
+      3.0
+     ],
+     "temporal": 3
+    }
+   ],
+   [
+    {
+     "item": "oak",
+     "category": "tree",
+     "length": 3,
+     "vector": [
+      3.0,
+      0.0
+     ],
+     "temporal": 0
+    },
+    {
+     "item": "elm",
+     "category": "tree",
+     "length": 3,
+     "vector": [
+      3.0,
+      1.0
+     ],
+     "temporal": 1
+    },
+    {
+     "item": "red",
+     "category": "color",
+     "length": 3,
+     "vector": [
+      3.0,
+      2.0
+     ],
+     "temporal": 2
+    },
+    {
+     "item": "blue",
+     "category": "color",
+     "length": 4,
+     "vector": [
+      4.0,
+      3.0
+     ],
+     "temporal": 3
+    }
+   ],
+   [
+    {
+     "item": "ant",
+     "category": "insect",
+     "length": 3,
+     "vector": [
+      3.0,
+      0.0
+     ],
+     "temporal": 0
+    },
+    {
+     "item": "bee",
+     "category": "insect",
+     "length": 3,
+     "vector": [
+      3.0,
+      1.0
+     ],
+     "temporal": 1
+    },
+    {
+     "item": "gold",
+     "category": "metal",
+     "length": 4,
+     "vector": [
+      4.0,
+      2.0
+     ],
+     "temporal": 2
+    },
+    {
+     "item": "iron",
+     "category": "metal",
+     "length": 4,
+     "vector": [
+      4.0,
+      3.0
+     ],
+     "temporal": 3
+    }
+   ],
+   [
+    {
+     "item": "sun",
+     "category": "sky",
+     "length": 3,
+     "vector": [
+      3.0,
+      0.0
+     ],
+     "temporal": 0
+    },
+    {
+     "item": "moon",
+     "category": "sky",
+     "length": 4,
+     "vector": [
+      4.0,
+      1.0
+     ],
+     "temporal": 1
+    },
+    {
+     "item": "one",
+     "category": "number",
+     "length": 3,
+     "vector": [
+      3.0,
+      2.0
+     ],
+     "temporal": 2
+    },
+    {
+     "item": "two",
+     "category": "number",
+     "length": 3,
+     "vector": [
+      3.0,
+      3.0
+     ],
+     "temporal": 3
+    }
+   ]
+  ],
+  "rec": [
+   [
+    {
+     "item": "dog",
+     "temporal": 1
+    },
+    {
+     "item": "cat",
+     "temporal": 0
+    },
+    {
+     "item": "plum",
+     "temporal": 3
+    },
+    {
+     "item": null
+    }
+   ],
+   [
+    {
+     "item": "blue",
+     "temporal": 3
+    },
+    {
+     "item": "red",
+     "temporal": 2
+    },
+    {
+     "item": "oak",
+     "temporal": 0
+    },
+    {
+     "item": "elm",
+     "temporal": 1
+    }
+   ],
+   [
+    {
+     "item": "gold",
+     "temporal": 2
+    },
+    {
+     "item": "ant",
+     "temporal": 0
+    },
+    {
+     "item": "wasp",
+     "temporal": null
+    },
+    {
+     "item": "bee",
+     "temporal": 1
+    }
+   ],
+   [
+    {
+     "item": "two",
+     "temporal": 3
+    },
+    {
+     "item": null
+    },
+    {
+     "item": null
+    },
+    {
+     "item": null
+    }
+   ]
+  ],
+  "index": {
+   "names": [
+    "Subject",
+    "List"
+   ],
+   "labels": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  "feature_names": [
+   "category",
+   "length",
+   "vector",
+   "temporal"
+  ],
+  "dist_funcs": {
+   "category": "match",
+   "length": "euclidean",
+   "vector": "euclidean",
+   "temporal": "euclidean"
+  },
+  "meta": {
+   "experiment": "portable",
+   "session": 3,
+   "rates": [
+    0.5,
+    1.5
+   ]
+  },
+  "subjgroup": [
+   "young",
+   "old"
+  ],
+  "listgroup": [
+   "early",
+   "late"
+  ],
+  "times": {
+   "pres_onsets": [
+    [
+     0.0,
+     2.0,
+     4.0,
+     6.0
+    ],
+    [
+     0.0,
+     2.0,
+     4.0,
+     6.0
+    ],
+    [
+     0.0,
+     2.0,
+     4.0,
+     6.0
+    ],
+    [
+     0.0,
+     2.0,
+     4.0,
+     6.0
+    ]
+   ],
+   "pres_offsets": [
+    [
+     1.5,
+     3.5,
+     5.5,
+     7.5
+    ],
+    [
+     1.5,
+     3.5,
+     5.5,
+     7.5
+    ],
+    [
+     1.5,
+     3.5,
+     5.5,
+     7.5
+    ],
+    [
+     1.5,
+     3.5,
+     5.5,
+     7.5
+    ]
+   ],
+   "rec_onsets": [
+    [
+     1.0,
+     2.5,
+     6.25,
+     null
+    ],
+    [
+     0.5,
+     1.5,
+     4.0,
+     4.75
+    ],
+    [
+     2.0,
+     3.0,
+     3.5,
+     9.0
+    ],
+    [
+     7.125,
+     null,
+     null,
+     null
+    ]
+   ],
+   "rec_offsets": [
+    [
+     1.5,
+     3.0,
+     7.0,
+     null
+    ],
+    [
+     1.0,
+     2.0,
+     4.5,
+     5.5
+    ],
+    [
+     2.5,
+     3.25,
+     4.0,
+     9.5
+    ],
+    [
+     8.0,
+     null,
+     null,
+     null
+    ]
+   ]
+  }
+ },
+ "accuracy.fegg": {
+  "analysis": "accuracy",
+  "list_length": 4,
+  "n_lists": 2,
+  "n_subjects": 2,
+  "position": 0,
+  "date_created": "Tue Dec  8 19:41:36 2026",
+  "meta": null,
+  "data": {
+   "index": {
+    "names": [
+     "Subject",
+     "List"
+    ],
+    "labels": [
+     [
+      "young",
+      "early"
+     ],
+     [
+      "young",
+      "late"
+     ],
+     [
+      "old",
+      "early"
+     ],
+     [
+      "old",
+      "late"
+     ]
+    ],
+    "types": [
+     "str"
+    ]
+   },
+   "columns": {
+    "names": [
+     null
+    ],
+    "labels": [
+     0
+    ],
+    "types": [
+     "int"
+    ]
+   },
+   "kinds": [
+    "float64"
+   ],
+   "values": [
+    [
+     0.75
+    ],
+    [
+     1.0
+    ],
+    [
+     0.75
+    ],
+    [
+     0.25
+    ]
+   ]
+  }
+ },
+ "spc.fegg": {
+  "analysis": "spc",
+  "list_length": 4,
+  "n_lists": 2,
+  "n_subjects": 2,
+  "position": 0,
+  "date_created": "Tue Dec  8 19:41:36 2026",
+  "meta": null,
+  "data": {
+   "index": {
+    "names": [
+     "Subject",
+     "List"
+    ],
+    "labels": [
+     [
+      "young",
+      "early"
+     ],
+     [
+      "young",
+      "late"
+     ],
+     [
+      "old",
+      "early"
+     ],
+     [
+      "old",
+      "late"
+     ]
+    ],
+    "types": [
+     "str"
+    ]
+   },
+   "columns": {
+    "names": [
+     null
+    ],
+    "labels": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "types": [
+     "int"
+    ]
+   },
+   "kinds": [
+    "float64",
+    "float64",
+    "float64",
+    "float64"
+   ],
+   "values": [
+    [
+     1.0,
+     1.0,
+     0.0,
+     1.0
+    ],
+    [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    [
+     1.0,
+     1.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ]
+  }
+ },
+ "lagcrp.fegg": {
+  "analysis": "lagcrp",
+  "list_length": 4,
+  "n_lists": 2,
+  "n_subjects": 2,
+  "position": 0,
+  "date_created": "Tue Dec  8 19:41:36 2026",
+  "meta": null,
+  "data": {
+   "index": {
+    "names": [
+     "Subject",
+     "List"
+    ],
+    "labels": [
+     [
+      "young",
+      "early"
+     ],
+     [
+      "young",
+      "late"
+     ],
+     [
+      "old",
+      "early"
+     ],
+     [
+      "old",
+      "late"
+     ]
+    ],
+    "types": [
+     "str"
+    ]
+   },
+   "columns": {
+    "names": [
+     null
+    ],
+    "labels": [
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "types": [
+     "int"
+    ]
+   },
+   "kinds": [
+    "float64",
+    "float64",
+    "float64",
+    "float64",
+    "float64",
+    "float64",
+    "float64",
+    "float64",
+    "float64"
+   ],
+   "values": [
+    [
+     null,
+     null,
+     null,
+     1.0,
+     null,
+     0.0,
+     0.0,
+     1.0,
+     null
+    ],
+    [
+     null,
+     0.0,
+     0.5,
+     0.5,
+     null,
+     1.0,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     1.0,
+     0.0,
+     null,
+     0.0,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  }
+ },
+ "fingerprint.fegg": {
+  "analysis": "fingerprint",
+  "list_length": 4,
+  "n_lists": 2,
+  "n_subjects": 2,
+  "position": 0,
+  "date_created": "Wed Dec  9 07:59:01 2026",
+  "meta": null,
+  "data": {
+   "index": {
+    "names": [
+     "Subject",
+     "List"
+    ],
+    "labels": [
+     [
+      "young",
+      "first"
+     ],
+     [
+      "young",
+      "second"
+     ],
+     [
+      "old",
+      "first"
+     ],
+     [
+      "old",
+      "second"
+     ]
+    ],
+    "types": [
+     "str"
+    ]
+   },
+   "columns": {
+    "names": [
+     null
+    ],
+    "labels": [
+     "category",
+     "length",
+     "temporal"
+    ],
+    "types": [
+     "str"
+    ]
+   },
+   "kinds": [
+    "float64",
+    "float64",
+    "float64"
+   ],
+   "values": [
+    [
+     0.75,
+     0.75,
+     0.375
+    ],
+    [
+     0.75,
+     0.5,
+     0.5
+    ],
+    [
+     0.25,
+     0.25,
+     0.0
+    ],
+    [
+     null,
+     null,
+     null
+    ]
+   ]
+  }
+ },
+ "irt.fegg": {
+  "analysis": "irt",
+  "list_length": 4,
+  "n_lists": 2,
+  "n_subjects": 2,
+  "position": 0,
+  "date_created": "Tue Dec  8 19:41:36 2026",
+  "meta": null,
+  "data": {
+   "index": {
+    "names": [
+     "Subject",
+     "List"
+    ],
+    "labels": [
+     [
+      "young",
+      "early"
+     ],
+     [
+      "young",
+      "late"
+     ],
+     [
+      "old",
+      "early"
+     ],
+     [
+      "old",
+      "late"
+     ]
+    ],
+    "types": [
+     "str"
+    ]
+   },
+   "columns": {
+    "names": [
+     null
+    ],
+    "labels": [
+     1,
+     2,
+     3
+    ],
+    "types": [
+     "int"
+    ]
+   },
+   "kinds": [
+    "float64",
+    "float64",
+    "float64"
+   ],
+   "values": [
+    [
+     1.5,
+     3.75,
+     null
+    ],
+    [
+     1.0,
+     2.5,
+     0.75
+    ],
+    [
+     1.0,
+     0.5,
+     5.5
+    ],
+    [
+     null,
+     null,
+     null
+    ]
+   ]
+  }
+ },
+ "custom.fegg": {
+  "analysis": "custom",
+  "list_length": 4,
+  "n_lists": 2,
+  "n_subjects": 2,
+  "position": 0,
+  "date_created": "Tue Dec  8 19:41:36 2026",
+  "meta": {
+   "analysis_function": "n_recalled"
+  },
+  "data": {
+   "index": {
+    "names": [
+     "Subject",
+     "List"
+    ],
+    "labels": [
+     [
+      "young",
+      "early"
+     ],
+     [
+      "young",
+      "late"
+     ],
+     [
+      "old",
+      "early"
+     ],
+     [
+      "old",
+      "late"
+     ]
+    ],
+    "types": [
+     "str"
+    ]
+   },
+   "columns": {
+    "names": [
+     null
+    ],
+    "labels": [
+     0
+    ],
+    "types": [
+     "int"
+    ]
+   },
+   "kinds": [
+    "float64"
+   ],
+   "values": [
+    [
+     3.0
+    ],
+    [
+     4.0
+    ],
+    [
+     4.0
+    ],
+    [
+     1.0
+    ]
+   ]
+  }
+ },
+ "mixed.fegg": {
+  "analysis": "mixed",
+  "list_length": 3,
+  "n_lists": 2,
+  "n_subjects": 2,
+  "position": 1,
+  "date_created": "Tue Dec  8 20:00:00 2026",
+  "meta": {
+   "note": "a table of several dtypes",
+   "levels": [
+    1,
+    2
+   ]
+  },
+  "data": {
+   "index": {
+    "names": [
+     "Group",
+     "Run"
+    ],
+    "labels": [
+     [
+      "young",
+      0
+     ],
+     [
+      "young",
+      1
+     ],
+     [
+      "old",
+      0
+     ]
+    ],
+    "types": [
+     "int",
+     "str"
+    ]
+   },
+   "columns": {
+    "names": [
+     null
+    ],
+    "labels": [
+     "word",
+     3,
+     "seen",
+     "rate",
+     "notes"
+    ],
+    "types": [
+     "int",
+     "str"
+    ]
+   },
+   "kinds": [
+    "text or object",
+    "int64",
+    "bool",
+    "float64",
+    "text or object"
+   ],
+   "values": [
+    [
+     "cat",
+     1,
+     true,
+     0.25,
+     [
+      1,
+      2
+     ]
+    ],
+    [
+     "dog",
+     2,
+     false,
+     null,
+     {
+      "k": "v"
+     }
+    ],
+    [
+     null,
+     3,
+     true,
+     2.0,
+     "text"
+    ]
+   ]
+  }
+ }
+}

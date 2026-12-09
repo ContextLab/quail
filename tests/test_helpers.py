@@ -49,6 +49,18 @@ def test_stack_eggs():
     # Concatenation extends the list
     assert stacked_cat.meta['foo'] == [1, 3]
 
+
+def test_stack_eggs_meta_values_that_are_not_lists():
+    # the hosted datasets carry strings and numbers in meta (name, n_subjects)
+    pres = [[['a', 'b']]]
+    rec = [[['b']]]
+    egg1 = quail.Egg(pres=pres, rec=rec, meta={'name': 'first', 'n': 1, 'tags': ['x']})
+    egg2 = quail.Egg(pres=pres, rec=rec, meta={'name': 'second', 'n': 2, 'tags': ['y']})
+    egg3 = quail.Egg(pres=pres, rec=rec, meta={'name': 'third', 'n': 3})
+    stacked = stack_eggs([egg1, egg2, egg3])
+    assert stacked.meta == {'name': ['first', 'second', 'third'], 'n': [1, 2, 3],
+                            'tags': ['x', 'y']}
+
 def test_crack_egg():
     pres = [[['a', 'b'], ['c', 'd']], [['e', 'f'], ['g', 'h']]] # 2 subjs, 2 lists
     rec = pres

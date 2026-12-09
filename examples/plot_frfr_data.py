@@ -45,10 +45,7 @@ from collections import Counter
 import quail
 import matplotlib.pyplot as plt
 import seaborn as sns
-import warnings
 
-# Suppress RuntimeWarnings about empty slices
-warnings.filterwarnings('ignore', category=RuntimeWarning)
 
 # Create viridis palette for distinguishing 11 conditions
 viridis_palette = sns.color_palette("viridis", n_colors=11)
@@ -186,8 +183,6 @@ axes1[1, 2].set_ylim([0, 1])
 plt.tight_layout()
 fig1.suptitle('FRFR Dataset: Recall Analyses by Condition (Early vs Late Lists)',
               y=1.02, fontsize=14)
-plt.savefig('frfr_recall_analysis.png', dpi=150, bbox_inches='tight')
-print("\nSaved Figure 1 to frfr_recall_analysis.png")
 
 # ============================================================================
 # Figure 2: Memory Fingerprints for Early (top) and Late (bottom) lists
@@ -201,7 +196,7 @@ fig2, axes2 = plt.subplots(2, 1, figsize=(8, 8), sharey=True)
 
 # Features for fingerprint analysis (sentence case)
 fingerprint_features = ['Category', 'Size', 'Color', 'Location',
-                        'Word length', 'First letter', 'Temporal']
+                        'Word length', 'First letter', 'temporal']
 
 # Fingerprint - Early lists (top panel)
 print("\nComputing fingerprints (early lists)...")
@@ -229,8 +224,6 @@ axes2[1].set_ylabel('Clustering score', fontsize=14)
 axes2[1].legend(loc='upper right', fontsize=6, ncol=3, title='Condition')
 
 plt.tight_layout()
-plt.savefig('frfr_fingerprint_analysis.png', dpi=150, bbox_inches='tight')
-print("Saved Figure 2 to frfr_fingerprint_analysis.png")
 
 plt.show()
 

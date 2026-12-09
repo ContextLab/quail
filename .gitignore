@@ -13,3 +13,6 @@ venv/
 docs/_build
 docs/sg_execution_times.rst
 CLAUDE.md
+
+# setuptools build output
+build/

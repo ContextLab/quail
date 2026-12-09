@@ -1,16 +1,113 @@
 import numpy as np
-import pandas as pd
-import warnings
-from .recmat import recall_matrix
-from scipy.spatial.distance import cdist
-from ..helpers import check_nan
+from .recmat import recall_matrix, list_lengths
+from .smooth import smooth_weights, smooth_lagcrp
+from ..helpers import nanmean
 
-def lagcrp_helper(egg, match='exact', distance='euclidean',
-                  ts=None, features=None):
+def counted_transitions(rec, n_items):
+    """
+    The transitions of one recall list that count for lag-based analyses
+    (lag-CRP, lag-CRL).
+
+    A transition between two successive recalls counts only when both are
+    correct recalls (items from the list) that have not been recalled earlier
+    in the same list.
+
+    Parameters
+    ----------
+    rec : sequence of floats
+        Presentation positions (1-indexed) in order of recall; NaN marks an
+        intrusion (in place) or padding (at the end)
+
+    n_items : int
+        Number of items presented on this list
+
+    Yields
+    ----------
+    i : int
+        Output position (0-indexed) of the first recall of the transition;
+        the transition is from rec[i] to rec[i + 1]
+    a, b : int
+        Presentation positions (1-indexed) of the two recalls; the lag is
+        b - a
+    available : numpy array of ints
+        Presentation positions (1-indexed) not yet recalled when the
+        transition was made (b is one of them, a is not)
+    """
+    rec = np.asarray(rec, dtype=float).ravel()
+
+    def position(x):
+        if np.isfinite(x) and x == int(x) and 1 <= x <= n_items:
+            return int(x)
+        return None
+
+    recalled = np.zeros(n_items + 1, dtype=bool)  # indexed by position
+
+    for i in range(len(rec) - 1):
+        a, b = position(rec[i]), position(rec[i + 1])
+        a_is_new = a is not None and not recalled[a]
+        if a is not None:
+            recalled[a] = True
+        # both items must be correct recalls made for the first time
+        # (recalled[b] also covers an immediate repeat, b == a)
+        if not a_is_new or b is None or recalled[b]:
+            continue
+        yield i, a, b, np.flatnonzero(~recalled[1:]) + 1
+
+def check_ts(ts, width):
+    """
+    Largest absolute lag to return: `ts`, or `width` (the list length) if ts
+    is not given.  Raises ValueError unless it is an integer from 1 to width.
+    """
+    if not ts:
+        return int(width)
+    if ts != int(ts) or not 1 <= ts <= width:
+        raise ValueError('ts must be an integer between 1 and the list '
+                         'length (%d), got %r' % (width, ts))
+    return int(ts)
+
+def lagcrp_helper(egg, match='exact', distance=None,
+                  ts=None, features=None, similarity=None, tau=None):
     """
     Computes probabilities for each transition distance (probability that a word
     recalled will be a given distance--in presentation order--from the previous
     recalled word).
+
+    For the 'exact' and 'best' matching approaches this is the lag-CRP of
+    Kahana (1996).  A transition between two successive recalls is counted
+    only when both are correct recalls (items from the list) that have not
+    been recalled earlier in the same list.  For every counted transition,
+    each list position that has not been recalled yet adds one to the
+    denominator of its lag.  Transitions to or from intrusions (recalled
+    items that were not on the list) and repeated recalls are left out of
+    both the numerator and the denominator.  A lag whose transition was
+    never possible in a list (denominator 0) is NaN for that list; this is
+    always the case for lag 0 and for the two outermost lags (plus and minus
+    the list length), and for every lag of a list with no countable
+    transition.  When lists are averaged, NaNs are skipped, so a lag is NaN
+    in the average only if it was never possible in any of the lists.
+
+    For 'smooth' matching, the r-th recalled item of a list counts as a
+    recall of the p-th presented item with the weight W[r, p] (similarity
+    weights that sum to 1 over the presented items; see
+    quail.analysis.smooth).  "Already recalled" becomes a quantity: the
+    mass of item p recalled before output position r is
+    m_r[p] = min(1, sum_{s<r} W[s, p]), and recall r is a first recall of
+    item p with the weight new_r[p] = W[r, p] * (1 - m_r[p]).  Every pair
+    of successive recalls (r, r + 1) and every pair of different presented
+    items p != q adds
+
+    - new_r[p] * new_{r+1}[q] to the numerator of the lag q - p (the
+      transition p -> q was made), and
+    - new_r[p] * sum_{q0 != p} new_{r+1}[q0] * avail(q | q0) to the
+      denominator of the lag q - p (the transition p -> q was possible),
+      where avail(q | q0) is 1 if q == q0 and 1 - m_{r+1}[q] otherwise.
+
+    The result is numerator / denominator, NaN where the denominator is 0;
+    the values lie between 0 and 1.  When every recalled item has the
+    weight 1 on one presented item, m is 1 for the items recalled so far
+    and 0 for the others, and the rule is the one above: the result is the
+    lag-CRP of exact matching.  A recalled item that is not similar to any
+    presented item (all weights 0) acts as an intrusion.
 
     Parameters
     ----------
@@ -21,262 +118,90 @@ def lagcrp_helper(egg, match='exact', distance='euclidean',
         Matching approach to compute recall matrix.  If exact, the presented and
         recalled items must be identical (default).  If best, the recalled item
         that is most similar to the presented items will be selected. If smooth,
-        a weighted average of all presented items will be used, where the
-        weights are derived from the similarity between the recalled item and
-        each presented item.
+        every recalled item matches every presented item of its list with a
+        weight proportional to their similarity (see `similarity` and the
+        definition above).
 
-    distance : str
+    distance : None, str, callable or dict
         The distance function used to compare presented and recalled items.
-        Applies only to 'best' and 'smooth' matching approaches.  Can be any
-        distance function supported by numpy.spatial.distance.cdist.
+        Applies to 'best' and 'smooth' matching (for 'smooth' it sets the
+        default similarity and is the distance of the 'exp' similarity).
+        None
+        (default) uses the egg's own distance function for each feature
+        (egg.dist_funcs); a single distance is used for all features; a
+        dictionary feature -> distance replaces the egg's distance function
+        for those features.  See quail.distance.get_distance for what a
+        distance can be.
+
+    features : str or list of str
+        Features to compare presented and recalled items on ('best' and
+        'smooth' matching).  Default: all features of the egg.
+
+    similarity : None, str or callable
+        Similarity metric of 'smooth' matching: 'correlation', 'cosine',
+        'exp' (exp(-tau * distance), with the distance given by `distance`)
+        or a function f(a, b) returning the matrix of similarities between
+        the rows of a (recalled items) and the rows of b (presented items).
+        None (default): derived from each feature's distance (a
+        'correlation' or 'cosine' distance gives that similarity, any other
+        distance gives 'exp').  Negative similarities are set to zero.
+
+    tau : None or float
+        Rate of the 'exp' similarity.  None (default): 30 divided by the median recalled-to-presented distance of each list (see quail.analysis.smooth); a positive number is used as given.
+
+    ts : int or None
+        Largest absolute lag to return.  The result covers lags -ts..ts.
+        Default (None) is the list length.  Must be between 1 and the list
+        length.
 
     Returns
     ----------
     prec : numpy array
-      each float is the probability of transition distance (distnaces indexed by
-      position, from -(n-1) to (n-1), excluding zero
+      each float is the probability of a transition distance; distances run
+      from -ts to ts.  Lags that were never possible (including lag 0) are
+      NaN
 
     """
 
-    def lagcrp(rec, lstlen):
-        """Computes lag-crp for a given recall list (Vectorized)"""
-        # rec is a list/array of item INDICES.
-        # Quail's recall_matrix returns 1-based indices (1..L).
-        # NaNs are empty/missing.
-        # 0 might represent intrusions (from docstring: "0s represent recalled words not presented").
-        
-        # Filter valid recalls: must be integer > 0 and <= lstlen (since we only enable lags for within-list items)
-        # Convert to 0-based index: item - 1.
-        
-        valid_mask = ~np.isnan(rec)
-        rec_arr = np.array(rec)[valid_mask].astype(int)
-        
-        # Keep only items in range [1, lstlen]
-        # (Handling intrusions typically excludes them from LagCRP?)
-        in_range = (rec_arr >= 1) & (rec_arr <= lstlen)
-        rec = rec_arr[in_range] - 1
-        
-        if len(rec) < 2:
-            # Need at least 2 items for a transition
-            # Return array of NaNs for all possible lags (-L..-1, 1..L)
-            # Length = 2*L + 1 (including 0 lag which is also NaN) or 2*L?
-            # Legacy returned 2*L+1 (with 0-lag as NaN)
-            res = np.full(lstlen * 2 + 1, np.nan)
-            return res
+    def lagcrp(rec, n_items, width):
+        """
+        Lag-CRP for one recall list.
 
-        # Actual transitions
-        # lags = rec[i+1] - rec[i]
-        actual_lags = rec[1:] - rec[:-1]
-        
-        # Possible transitions
-        # For each step i (from 0 to N-2), we are at rec[i].
-        # What items could we go to?
-        # Any item k in 0..lstlen-1 that is NOT already recalled (rec[:i+1])
-        # Because standard CRP assumes sampling without replacement (for free recall).
-        
-        # We need to compute the set of possible lags for each transition.
-        # possible_lags[i] = { k - rec[i] for k in 0..L-1 if k not in rec[:i+1] }
-        
-        # Optimization:
-        # Instead of iterating, can we use broadcasting?
-        # Matrix of all possible transitions from current item:
-        # current_items = rec[:-1] (size N-1)
-        # all_items = np.arange(lstlen)
-        # raw_lags = all_items[None, :] - current_items[:, None]  (Shape: N-1, L)
-        
-        # Now mask out items that were already recalled.
-        # recalled_mask[i, k] = True if item k was recalled at or before step i.
-        # We can build this mask.
-        
-        # Create a mask of (N-1, L).
-        # For step i, we want to know if item k is in rec[:i+1].
-        # rec[:i+1] includes current item rec[i]. 
-        # So we cannot transition to ourselves (0 lag) or any previous item.
-        
-        # Let's verify legacy behavior: "if check_pair(a, b) and (a not in recalled) and (b not in recalled):"
-        # Wait, legacy check_pair says: (a>0 and b>0) and (a!=b). 
-        # And "b not in recalled_so_far".
-        # Legacy loop:
-        # for trial in range(0,len(rec)-1):
-        #   a=rec[trial]; b=rec[trial+1]
-        #   recalled.append(a)
-        #   if ... b not in recalled ...
-        # Actually legacy `recalled` is appended AFTER the check?
-        # Line 58: recalled.append(a) is AFTER check.
-        # So at step i (transition a->b), `recalled` contains items 0..i-1. 
-        # `a` is rec[i]. `b` is rec[i+1].
-        # The check `b not in recalled` means b must not have been recalled BEFORE `a`.
-        # This is standard CRP (cannot transition to already recalled).
-        
-        # Constructing validity mask:
-        # Mask shape (N-1, L).
-        # We want mask[i, k] = True if item k is AVAILABLE (not recalled yet).
-        # rec_indices = rec[:-1]
-        
-        # Matrix of when each item was recalled?
-        # recall_positions = np.full(lstlen, np.inf)
-        # recall_positions[rec] = np.arange(len(rec))
-        # But we only care about the *first* time an item is recalled for availability?
-        # Actually if an item is recalled twice, it's weird. Assuming unique recalls for now.
-        
-        # Efficient mask construction:
-        # mask = np.ones((len(rec)-1, lstlen), dtype=bool)
-        # For each step i, items in rec[:i] are unavailable.
-        # Also item rec[i] is unavailable (cannot self-transition).
-        # This implies a cumulative structure.
-        
-        # Broadcasting strategy:
-        # We track "unavailable" items.
-        # unavailable_mask = np.zeros((len(rec)-1, lstlen), dtype=bool)
-        # We can fill this by iterating the shorter dimension (timesteps, usually <30) which is fast enough,
-        # or use `np.tri` tricks if purely index-based.
-        # Since recall order is arbitrary (permutations of indices), `np.tri` doesn't apply directly to content.
-        # But we can use `np.add.accumulate` on a one-hot representation!
-        
-        # One-hot encoding of recalls:
-        # matrix (N_rec, L). 1 at [t, item_t].
-        one_hot = np.zeros((len(rec), lstlen), dtype=int)
-        one_hot[np.arange(len(rec)), rec] = 1
-        
-        # Cumulative recalls (items recalled up to step t):
-        # cum_recalls = np.cumsum(one_hot, axis=0)
-        # At step i (transition from i to i+1), items unavailable are those recalled at 0..i.
-        # unavailable_at_i = cum_recalls[i]
-        # (This assumes unique recalls - if repeats, >1, still unavailable).
-        
-        # We need denominator for steps 0..N-2.
-        # So we use cum_recalls[0..N-2].
-        cum_recalls = np.cumsum(one_hot, axis=0)
-        unavailable = cum_recalls[:-1] > 0
-        
-        # Current items at each step 0..N-2 (from)
-        current = rec[:-1]
-        
-        # Possible lags for step i: (0..L-1) - current[i]
-        # We want to count frequencies of these lags WHERE item is available.
-        
-        # Create matrix of lags:
-        # lags[i, k] = k - current[i]
-        all_idxs = np.arange(lstlen)
-        lags_matrix = all_idxs[None, :] - current[:, None] # Shape (N-1, L)
-        
-        # Mask valid transitions
-        # We also need to exclude "self" (lag 0). Is self in unavailable?
-        # cum_recalls[i] includes rec[i]. So yes, rec[i] is marked unavailable.
-        # So ~unavailable gives us valid destinations.
-        valid_mask = ~unavailable
-        
-        # Compute "Possible" counts per lag
-        # We flat the lags_matrix and using weights from valid_mask (0 or 1)
-        # We want histogram of lags_matrix elements weighted by valid_mask.
-        
-        possible_lags_flat = lags_matrix.ravel()
-        weights_flat = valid_mask.ravel().astype(int)
-        
-        # Possible counts
-        # Range of lags is -(L-1) to (L-1).
-        # We can use np.bincount with offset.
-        # strict lag range: -lstlen+1 to lstlen-1.
-        # But for array indexing let's shift by lstlen.
-        time_bins = np.arange(-lstlen, lstlen+1) # Includes endpoints for histogram
-        
-        # We can just iterate the bins or use bincount?
-        # bincount requires non-negative ints.
-        # Offset lags by lstlen.
-        offset = lstlen
-        possible_counts = np.bincount(possible_lags_flat + offset, weights=weights_flat, minlength=2*lstlen+1)
-        
-        # Actual counts
-        # actual_lags are 1D array.
-        actual_counts = np.bincount(actual_lags + offset, minlength=2*lstlen+1)
-        
-        # Compute CRP
-        # Indices in result: -lstlen .. lstlen.
-        # bincount index x corresponds to lag (x - offset).
-        # We want output format: list of probs for lags [-L, -L+1, ..., -1, 1, ..., L]
-        # Index 0 is -L (lag -L occurs? min lag is -(L-1)). 
-        # Legacy code returns size 2*L + 1 (last elem is for lag L? No, ranges are asymmetric?)
-        # Legacy: index=list(range(-lstlen,0))+list(range(1,lstlen+1))
-        # Total 2*lstlen items. Plus inserted NaN at midpoint.
-        # range(-lstlen, 0) -> -lstlen ... -1 (len L)
-        # range(1, lstlen+1) -> 1 ... lstlen (len L)
-        # Total 2L. Midpoint 0 inserted later.
-        
-        # Slice our counts.
-        # Index corresponding to lag k is k + lstlen.
-        # We want lags -lstlen ... -1  ==> indices 0 ... lstlen-1
-        # We want lags 1 ... lstlen ==> indices lstlen+1 ... 2*lstlen
-        
-        # Note: lag -lstlen is impossible (min lag -(L-1)). But legacy includes it (value 0).
-        
-        with np.errstate(divide='ignore', invalid='ignore'):
-            crp_ratio = actual_counts / possible_counts
-            
-        # Legacy behavior: if possible count is 0, return 0.0 (instead of NaN/Inf)
-        # crp_ratio[possible_counts == 0] = 0.0  # Or using nan_to_num after division if NaNs produced
-        
-        # Replace NaNs/Infs with 0
-        crp_ratio[~np.isfinite(crp_ratio)] = 0.0
-            
-        # Select relevant parts
-        # 0..lstlen-1 (Left part)
-        # lstlen+1..2*lstlen (Right part)
-        # Skip lstlen (which is lag 0)
-        
-        # Construct result
-        # To match legacy: [neg_lags ..., nan, pos_lags ...]
-        res_left = crp_ratio[0:lstlen]
-        res_right = crp_ratio[lstlen+1:2*lstlen+1]
-        
-        # Combine
-        res = np.concatenate([res_left, [np.nan], res_right])
-        
-        return res
+        rec : presentation positions (1-indexed) in order of recall; NaN
+            marks an intrusion (in place) or padding (at the end)
+        n_items : number of items presented on this list
+        width : largest lag in the output (the padded list length)
+        """
+        actual = np.zeros(2 * width + 1)
+        possible = np.zeros(2 * width + 1)
 
-    def nlagcrp(distmat, ts=None):
+        for i, a, b, available in counted_transitions(rec, n_items):
+            actual[b - a + width] += 1
+            possible[available - a + width] += 1
 
-        def lagcrp_model(s):
-            idx = list(range(0, -s, -1))
-            return np.array([list(range(i, i+s)) for i in idx])
+        # a lag that was never possible (0/0) is NaN, not 0; lag 0 never is
+        crp = np.full(2 * width + 1, np.nan)
+        np.divide(actual, possible, out=crp, where=possible > 0)
+        return crp
 
-        # remove nan columns
-        distmat = distmat[:,~np.all(np.isnan(distmat), axis=0)].T
+    width = egg.list_length
+    ts = check_ts(ts, width)
 
-        model = lagcrp_model(distmat.shape[1])
-        lagcrp = np.zeros(ts * 2)
-        for rdx in range(len(distmat)-1):
-            item = distmat[rdx, :]
-            next_item = distmat[rdx+1, :]
-            if not np.isnan(item).any() and not np.isnan(next_item).any():
-                outer = np.outer(item, next_item)
-                lagcrp += np.array(list(map(lambda lag: np.mean(outer[model==lag]), range(-ts, ts))))
-        lagcrp /= ts
-        lagcrp = list(lagcrp)
-        lagcrp.insert(int(len(lagcrp) / 2), np.nan)
-        return np.array(lagcrp)
-
-    def _format(p, r):
-        p = np.matrix([np.array(i) for i in p])
-        if p.shape[0]==1:
-            p=p.T
-        r = map(lambda x: [np.nan]*p.shape[1] if check_nan(x) else x, r)
-        r = np.matrix([np.array(i) for i in r])
-        if r.shape[0]==1:
-            r=r.T
-        return p, r
+    if match == 'smooth':
+        weights = smooth_weights(egg, features=features, distance=distance,
+                                 similarity=similarity, tau=tau)
+        result = [smooth_lagcrp(w, width)[width - ts:width + ts + 1]
+                  for w in weights]
+        return nanmean(result, axis=0)
 
     opts = dict(match=match, distance=distance, features=features)
     if match == 'exact':
         opts.update({'features' : 'item'})
     recmat = recall_matrix(egg, **opts)
-    if not ts:
-        ts = egg.pres.shape[1]
     if match in ['exact', 'best']:
-        lagcrp = [lagcrp(lst, egg.list_length) for lst in recmat]
-    elif match == 'smooth':
-        lagcrp = np.atleast_2d(np.mean([nlagcrp(r, ts=ts) for r in recmat], 0))
+        lengths = list_lengths(egg)
+        result = [lagcrp(lst, n, width)[width - ts:width + ts + 1]
+                  for lst, n in zip(recmat, lengths)]
     else:
         raise ValueError('Match must be set to exact, best or smooth.')
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", category=RuntimeWarning)
-        return np.nanmean(lagcrp, axis=0)
+    return nanmean(result, axis=0)
