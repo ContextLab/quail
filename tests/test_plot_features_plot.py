@@ -726,3 +726,61 @@ def test_kde_in_a_grid_draws_each_subjects_density(ungrouped):
         lines = drawn_lines(ax)
         assert len(lines) == 1
         assert lines[0].get_xdata().min() == pytest.approx(acc.data.loc[subject][0].min())
+
+
+def test_default_figure_sizes_fit_a_notebook(egg, grouped, tmp_path):
+    plt.close('all')
+    # a single plot with no figure open: a new 5 x 3.5 inch figure
+    ax = quail.plot(grouped['spc'])
+    assert tuple(ax.figure.get_size_inches()) == (5, 3.5)
+    plt.close('all')
+    # a list of results: 3.4 x 2.8 inches per panel
+    axes = quail.plot([grouped['spc'], grouped['pfr'], grouped['lagcrp']])
+    assert tuple(axes[0].figure.get_size_inches()) == pytest.approx((10.2, 2.8))
+    axes = quail.plot([[grouped['spc'], grouped['pfr']],
+                       [grouped['lagcrp'], grouped['spc']]])
+    assert tuple(axes[0, 0].figure.get_size_inches()) == pytest.approx((6.8, 5.6))
+    # plot_type='grid': 1.9 x 1.6 inches per panel plus 0.5 x 0.6
+    fegg = egg.analyze('spc')
+    n = len(fegg.data.index.levels[0])
+    axes = quail.plot(fegg, plot_type='grid', ncols=2)
+    rows = -(-n // 2)
+    assert tuple(axes[0].figure.get_size_inches()) == pytest.approx(
+        (1.9 * 2 + 0.5, 1.6 * rows + 0.6))
+    plt.close('all')
+    # the saved file has the default size too
+    path = tmp_path / 'spc.png'
+    ax = quail.plot(grouped['spc'], save_path=str(path))
+    image = plt.imread(str(path))
+    assert image.shape[1] == pytest.approx(5 * ax.figure.dpi, abs=2)
+    plt.close('all')
+
+
+def test_explicit_figsize_is_respected(egg, grouped):
+    plt.close('all')
+    ax = quail.plot(grouped['spc'], figsize=(7, 2))
+    assert tuple(ax.figure.get_size_inches()) == (7, 2)
+    # figsize makes a new figure even when one is open
+    ax2 = quail.plot(grouped['pfr'], figsize=(3, 3))
+    assert ax2.figure is not ax.figure
+    assert tuple(ax2.figure.get_size_inches()) == (3, 3)
+    # with a figure open and no figsize, the current axes are used
+    ax3 = quail.plot(grouped['lagcrp'])
+    assert ax3 is ax2
+    plt.close('all')
+    # a given ax keeps the size of its figure
+    fig, mine = plt.subplots(figsize=(8, 6))
+    assert quail.plot(grouped['spc'], ax=mine, figsize=(2, 2)) is mine
+    assert tuple(fig.get_size_inches()) == (8, 6)
+    axes = quail.plot([grouped['spc'], grouped['pfr']], figsize=(9, 3))
+    assert tuple(axes[0].figure.get_size_inches()) == (9, 3)
+    axes = quail.plot(egg.analyze('spc'), plot_type='grid', figsize=(6, 4))
+    assert tuple(axes[0].figure.get_size_inches()) == (6, 4)
+    plt.close('all')
+
+
+def test_failed_single_plot_closes_its_new_figure(grouped):
+    plt.close('all')
+    with pytest.raises(TypeError):
+        quail.plot(grouped['spc'], not_a_keyword=1)
+    assert plt.get_fignums() == []

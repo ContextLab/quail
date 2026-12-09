@@ -15,7 +15,15 @@ from matplotlib.ticker import MaxNLocator, NullFormatter
 mpl.rcParams['pdf.fonttype'] = 42
 
 # Default font sizes
-DEFAULT_LABEL_FONTSIZE = 14
+DEFAULT_LABEL_FONTSIZE = 12
+
+# Default figure sizes in inches, used when neither figsize nor ax is given:
+# (width, height) of a single plot, of each panel of a list of results, and
+# of each panel of a plot_type='grid' figure (plus a margin for its labels)
+DEFAULT_FIGSIZE = (5, 3.5)
+DEFAULT_PANEL_SIZE = (3.4, 2.8)
+DEFAULT_GRID_PANEL_SIZE = (1.9, 1.6)
+DEFAULT_GRID_MARGIN = (0.5, 0.6)
 
 # Colors used when the caller does not pass a palette
 DEFAULT_PALETTE = "viridis"
@@ -224,7 +232,8 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
 
     ax : Matplotlib.Axes object or None
         A plot object to draw to. If None, matplotlib's current axes are
-        used (and created if there are none). The title, limits and legend
+        used if a figure is open and figsize is not given; otherwise a new
+        figure is made (see figsize). The title, limits and legend
         are applied to this axes object. For a list of results, a list (or
         numpy array) of axes of the same shape can be given; otherwise a new
         figure is made.
@@ -240,9 +249,13 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         the number of subjects if that is smaller).
 
     figsize : tuple of numbers
-        (width, height) in inches of the figure that is made for a list of
-        results or for plot_type='grid'. Not used for a single plot (make
-        the figure yourself and pass ``ax``).
+        (width, height) in inches of the figure that is made. Not used
+        when ``ax`` is given. The defaults are sized for notebooks: 5 x 3.5
+        for a single plot; 3.4 x 2.8 per panel for a list of results (e.g.
+        10.2 x 2.8 for three panels in a row); and 1.9 x 1.6 per panel,
+        plus 0.5 x 0.6 for the shared labels, for plot_type='grid'. For a
+        single plot, figsize=None draws on the current figure if one is
+        open (as matplotlib does) and makes a 5 x 3.5 figure otherwise.
 
     **kwargs
         All other keyword arguments are passed on to the seaborn function
@@ -321,12 +334,27 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
                           ncols=ncols, figsize=figsize, xlabel=xlabel,
                           **kwargs)
 
-    ax = _plot_one(results, subjgroup=subjgroup, subjname=subjname,
-                   listgroup=listgroup, listname=listname,
-                   subjconds=subjconds, listconds=listconds,
-                   plot_type=plot_type, plot_style=plot_style, title=title,
-                   legend=legend, xlim=xlim, ylim=ylim, ax=ax, xlabel=xlabel,
-                   **kwargs)
+    new_figure = None
+    if ax is None and (figsize is not None or not plt.get_fignums()):
+        new_figure, ax = plt.subplots(figsize=figsize or DEFAULT_FIGSIZE,
+                                      layout='constrained')
+
+    try:
+        ax = _plot_one(results, subjgroup=subjgroup, subjname=subjname,
+                       listgroup=listgroup, listname=listname,
+                       subjconds=subjconds, listconds=listconds,
+                       plot_type=plot_type, plot_style=plot_style,
+                       title=title, legend=legend, xlim=xlim, ylim=ylim,
+                       ax=ax, xlabel=xlabel, **kwargs)
+    except Exception:
+        # do not leave the figure made here behind
+        if new_figure is not None:
+            plt.close(new_figure)
+        raise
+    if new_figure is not None and _has_feature_axis(results, plot_style):
+        # feature names overlap in a figure of the default width
+        plt.setp(ax.get_xticklabels(), rotation=30, ha='right',
+                 rotation_mode='anchor')
 
     if save_path:
         _save(ax.figure, save_path)
@@ -1118,7 +1146,8 @@ def _plot_panels(results, options, save_path=None, figsize=None):
     axes = np.full((nrows, ncols), None, dtype=object)
     if own_figure:
         if figsize is None:
-            figsize = (5 * ncols, 4 * nrows)
+            figsize = (DEFAULT_PANEL_SIZE[0] * ncols,
+                       DEFAULT_PANEL_SIZE[1] * nrows)
         fig, grid = plt.subplots(nrows, ncols, figsize=figsize, squeeze=False,
                                  layout='constrained')
         axes[:, :] = grid
@@ -1184,7 +1213,8 @@ def _plot_grid(results, subjname='Subject Group', listgroup=None,
     ncols = min(int(ncols), len(subjects))
     nrows = int(math.ceil(len(subjects) / ncols))
     if figsize is None:
-        figsize = (3 * ncols + 1, 2.5 * nrows + 0.5)
+        figsize = (DEFAULT_GRID_PANEL_SIZE[0] * ncols + DEFAULT_GRID_MARGIN[0],
+                   DEFAULT_GRID_PANEL_SIZE[1] * nrows + DEFAULT_GRID_MARGIN[1])
 
     # a density curve needs several scores, and a subject has one per list
     # group: the curves of a panel are drawn over all of that subject's rows

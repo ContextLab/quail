@@ -110,6 +110,10 @@ Plotting
 - ``listgroup=`` groups lists at plot time; ``xlabel=`` sets the label of the
   x axis; ``ncols=`` and ``figsize=`` set the layout of figures with several
   panels.
+- Default figure sizes fit a notebook: 5 x 3.5 inches for a single plot
+  (``figsize=`` now also works there), 3.4 x 2.8 inches per panel for a list
+  of results and 1.9 x 1.6 inches per panel for ``plot_type='grid'``; axis
+  labels are 12 points instead of 14.
 - Plots for position-group accuracy, custom analyses, precision,
   distinctiveness, ``'irt'`` and ``'lagcrl'``.
 - A keyword argument that neither seaborn nor matplotlib accepts raises a
