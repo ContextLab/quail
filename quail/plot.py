@@ -123,7 +123,8 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
         list (per row of a subject in the FriedEgg), shared by all subjects,
         or a list of such lists, one per subject. The rows of each subject
         that have the same label are averaged (ignoring NaNs) and plotted as
-        one list group, which for the analyses of quail gives the same
+        one list group (rows labeled None belong to no group and are not
+        plotted), which for the analyses of quail gives the same
         numbers as passing ``listgroup`` to ``analyze`` (without
         permutations). It therefore needs results with one row per list,
         i.e. analyzed without a ``listgroup``; a ValueError is raised if the
@@ -544,7 +545,8 @@ def _regroup_lists(data, listgroup):
         current = list(data.index.get_level_values(1))
         if (any(np.sum(subjects == s) != len(groups) for s in order) and
                 len(current) > 0 and
-                set(map(str, groups)) == set(map(str, current))):
+                set(str(g) for g in groups if not pd.isna(g)) ==
+                set(map(str, current))):
             # already grouped by these labels (by analyze)
             return data
         groups = [groups] * len(order)
@@ -561,6 +563,7 @@ def _regroup_lists(data, listgroup):
                 "listgroup (or pass listgroup to analyze() instead)")
         labels[rows] = list(group)
 
+    # rows labeled None (or NaN) belong to no group and are dropped
     grouped = data.groupby([subjects, labels], sort=False).mean()
     grouped.index = grouped.index.set_names(list(data.index.names))
     return grouped
