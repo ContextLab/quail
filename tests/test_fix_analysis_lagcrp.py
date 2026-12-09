@@ -14,6 +14,7 @@ import pytest
 
 import quail
 from quail import Egg
+from tests.conftest import murdock_subset
 
 nan = np.nan
 
@@ -132,8 +133,9 @@ def test_accuracy_uses_each_lists_own_length():
     assert np.allclose(avg, [[0.75]])
 
 
-def test_accuracy_murd62_matches_direct_count():
-    egg = quail.load_example_data('murd62')
+def test_accuracy_murdock_matches_direct_count():
+    # test subsets of the six hosted Murdock (1962) conditions, stacked
+    egg = murdock_subset()
     # one subject for each list length in the data set (10 to 40 items)
     n_shown = egg.get_pres_items().notnull().sum(axis=1)
     by_length = n_shown.groupby(level=0).first()

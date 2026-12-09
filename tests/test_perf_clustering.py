@@ -14,6 +14,7 @@ import pytest
 from scipy.spatial.distance import cdist
 
 import quail
+from tests.conftest import hosted_subset, murdock_subset
 from quail.distance import dist_funcs as distdict
 from quail.analysis import clustering
 from quail.analysis.clustering import (_clustering_score, _clustering_scores,
@@ -181,8 +182,10 @@ def test_best_match_naturalistic_permuted(naturalistic):
     np.testing.assert_array_equal(fast, ref)
 
 
-def test_temporal_murdock_first_three_subjects():
-    egg = quail.load_example_data('murd62').crack(subjects=[0, 1, 2])
+def test_temporal_murdock_three_subjects():
+    # one subject each of the hosted Murdock (1962) conditions with lists of
+    # 10, 20 and 40 words (test subsets, stacked)
+    egg = murdock_subset().crack(subjects=[0, 4, 10])
     fast, ref = both(egg, ['temporal'])
     assert fast.shape[0] == len(egg.pres) and np.isfinite(ref).sum() > 100
     np.testing.assert_array_equal(fast, ref)
@@ -190,8 +193,17 @@ def test_temporal_murdock_first_three_subjects():
     np.testing.assert_allclose(public[:, 0], ref[:, 0], rtol=0, atol=1e-12,
                                equal_nan=True)
     # permuted, on a few lists (lists of 10 to 40 items, of several lengths)
-    few = egg.crack(subjects=[0], lists=[0, 1, 2, 3, 4, 5])
-    fast, ref = both(few, ['temporal', 'Condition'], permute=True, n_perms=40)
+    few = murdock_subset().crack(subjects=[0, 2, 4, 6, 8, 10], lists=[0])
+    fast, ref = both(few, ['temporal'], permute=True, n_perms=40)
+    np.testing.assert_array_equal(fast, ref)
+
+
+def test_temporal_and_task_polyn_permuted():
+    # hosted PolyEtal09b (test subset): intrusions, repeats, and a second
+    # feature (the encoding task) next to 'temporal'
+    few = hosted_subset('PolyEtal09b').crack(subjects=[0], lists=[0, 1, 2, 3, 4, 5])
+    fast, ref = both(few, ['temporal', 'task'], permute=True, n_perms=40)
+    assert np.isfinite(ref).sum() > 6
     np.testing.assert_array_equal(fast, ref)
 
 

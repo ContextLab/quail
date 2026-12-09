@@ -5,8 +5,9 @@ current code. It has three modes:
 
     python compare_with_0_2_2.py --export-items items.json
         (current quail only) writes the presented and recalled words of a
-        subset of the bundled murd62 and cmr data, which quail 0.2.2 does
-        not ship, so that both versions can build eggs from the same words.
+        subset of the hosted Murdock (1962) and Polyn et al. (2009) data
+        (quail.datasets; downloaded), which quail 0.2.2 does not ship, so
+        that both versions can build eggs from the same words.
 
     python compare_with_0_2_2.py --dump out.json [--items items.json]
         computes a fixed set of results with whichever quail is importable
@@ -214,25 +215,24 @@ def synthetic_eggs(quail):
     }
 
 
+MURDOCK = ['Murd62a-ll10pr2', 'Murd62a-ll15pr2', 'Murd62a-ll20pr1',
+           'Murd62a-ll20pr2', 'Murd62a-ll30pr1', 'Murd62a-ll40pr1']
+
+
 def export_items(quail, path):
     out = {}
-    egg = quail.load_example_data('murd62')
+    eggs = [quail.datasets.load_dataset(name).crack(
+        subjects=list(range(MURD62_SUBJECTS_PER_CONDITION))) for name in MURDOCK]
+    egg = quail.stack_eggs(eggs)
     subjects = list(dict.fromkeys(i[0] for i in egg.pres.index))
-    lengths = {}
-    for s in subjects:
-        row = egg.pres.loc[s].values[0]
-        lengths.setdefault(sum(_item_of(c) is not None for c in row), []).append(s)
-    keep = [s for n in sorted(lengths)
-            for s in lengths[n][:MURD62_SUBJECTS_PER_CONDITION]]
-    # the two presentation rates of 20-item lists give 4 subjects of length 20
-    out['murd62 subset'] = _export(egg, keep)
-    out['murd62 subset']['note'] = (
-        'first %d subjects of each list length of murd62 (list lengths %s)'
-        % (MURD62_SUBJECTS_PER_CONDITION, sorted(lengths)))
-    egg = quail.load_example_data('cmr')
+    out['Murdock subset'] = _export(egg, subjects)
+    out['Murdock subset']['note'] = (
+        'first %d subjects of each of the hosted Murdock (1962) conditions %s'
+        % (MURD62_SUBJECTS_PER_CONDITION, ', '.join(MURDOCK)))
+    egg = quail.datasets.load_dataset('PolyEtal09b')
     subjects = list(dict.fromkeys(i[0] for i in egg.pres.index))
-    out['cmr subset'] = _export(egg, subjects[:CMR_SUBJECTS])
-    out['cmr subset']['note'] = 'first %d subjects of cmr' % CMR_SUBJECTS
+    out['PolyEtal09b subset'] = _export(egg, subjects[:CMR_SUBJECTS])
+    out['PolyEtal09b subset']['note'] = 'first %d subjects of PolyEtal09b' % CMR_SUBJECTS
     with open(path, 'w') as f:
         json.dump(out, f)
     for name, d in out.items():

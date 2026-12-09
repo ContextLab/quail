@@ -546,6 +546,10 @@ def default_dist_funcs(dist_funcs, feature_example):
 
         return dist_funcs
 
+def _meta_values(value):
+    return list(value) if isinstance(value, (list, tuple)) else [value]
+
+
 def stack_eggs(eggs, meta='concatenate'):
     '''
     Takes a list of eggs, stacks them and reindexes the subject number
@@ -583,8 +587,10 @@ def stack_eggs(eggs, meta='concatenate'):
         for egg in eggs:
             for key in egg.meta:
                 if key in new_meta:
-                    new_meta[key] = list(new_meta[key])
-                    new_meta[key].extend(egg.meta.get(key))
+                    # values that are not lists (a name, a number) are
+                    # collected in a list, one value per egg
+                    new_meta[key] = (_meta_values(new_meta[key])
+                                     + _meta_values(egg.meta.get(key)))
                 else:
                     new_meta[key] = egg.meta.get(key)
 

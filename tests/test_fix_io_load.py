@@ -19,7 +19,7 @@ import quail
 from quail import load as quail_load_module
 from quail.load import load_fegg, load_egg, _load_recall_data, _db2df
 
-BUNDLED = ['automatic', 'manual', 'naturalistic', 'cmr', 'murd62', 'frfr']
+BUNDLED = ['automatic', 'manual', 'naturalistic', 'frfr']
 
 
 @pytest.fixture(scope='module')

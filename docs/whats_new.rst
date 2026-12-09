@@ -80,6 +80,16 @@ Example data
   computed with quail 0.2.0 (lag +1: .178); the standard lag-CRP definition
   of 0.3.0 (see "Lag-CRP: which transitions count" below) gives .248 on the
   same data.
+- ``quail.load_example_data('cmr')`` and ``quail.load_example_data('murd62')``
+  raise an error that names their replacements: these data are now
+  downloaded with ``quail.datasets`` from the Hugging Face repository
+  ``contextlab/data``, as ``quail.datasets.load_dataset('PolyEtal09b')``
+  (Polyn, Norman & Kahana, 2009) and as six datasets, one per condition, for
+  Murdock (1962): ``Murd62a-ll10pr2``, ``Murd62a-ll15pr2``,
+  ``Murd62a-ll20pr1``, ``Murd62a-ll20pr2``, ``Murd62a-ll30pr1`` and
+  ``Murd62a-ll40pr1``. The hosted Murdock data keep intrusions as
+  intrusions; the former ``murd62`` egg had turned some of them into
+  recalls of the last item of the list.
 - ``quail.load_example_data('frfr')`` was rebuilt from the data of
   Manning et al. (2023, PsyArXiv), 452 subjects. Feature names are those of
   the ``automatic`` data (``category``, ``size``, ``firstLetter``,
@@ -197,10 +207,13 @@ skipping ``NaN``. The ``manual`` example data hold the same presented and
 recalled words as ``automatic``, in both versions, and give the same values.
 
 quail 0.2.2 comes with the ``automatic``, ``manual`` and ``naturalistic``
-example data only. Where a row names ``murd62``, both versions analyzed an
-egg made from the presented and recalled words of the first two subjects of
-each list length of the ``murd62`` data of 0.3.0 (10 subjects, 800 lists, of
-10, 15, 20, 30 and 40 items). Rows named "one list" are for an egg with one
+example data only. Where a row names the Murdock subset, both versions
+analyzed an egg made from the presented and recalled words of the first two
+subjects of each of the six Murdock (1962) conditions hosted for
+``quail.datasets`` (``Murd62a-ll10pr2``, ``Murd62a-ll15pr2``,
+``Murd62a-ll20pr1``, ``Murd62a-ll20pr2``, ``Murd62a-ll30pr1`` and
+``Murd62a-ll40pr1``; 12 subjects, 960 lists of 10, 15, 20, 30 and 40 items,
+one of them empty because a subject studied 79 lists). Rows named "one list" are for an egg with one
 list of the eight items a to h and the recalls given in the row; x is a
 response that is not on the list.
 
@@ -227,9 +240,9 @@ the numerator and in the denominator alike.
    * - lag -1
      - 0.0956
      - 0.1100
-   * - lag +1, ``murd62`` subset
-     - 0.2961
-     - 0.4113
+   * - lag +1, Murdock subset
+     - 0.2846
+     - 0.4151
    * - lag +1, ``naturalistic``
      - 0.0820
      - 0.1385
@@ -284,8 +297,9 @@ curve and the probability of first recall of ``automatic`` are the same in
 In the serial position curve and the probability of first recall, a position
 that a list does not have was 0 for that list in 0.2.2. Now it is ``NaN`` and
 is skipped when lists are averaged. Positions that every list has are not
-affected (positions 1 to 10 of the ``murd62`` subset are the same in both
-versions).
+affected: positions 1 to 10 of the Murdock subset differ only because 0.2.2
+also averages over the empty list (position 1: 0.4813 of 960 lists in 0.2.2,
+0.4818 of 959 lists in 0.3.0).
 
 .. list-table::
    :header-rows: 1
@@ -293,15 +307,15 @@ versions).
    * - Value
      - 0.2.2
      - 0.3.0
-   * - accuracy, ``murd62`` subset
-     - 0.1793
-     - 0.3798
+   * - accuracy, Murdock subset
+     - 0.1865
+     - 0.3910
    * - accuracy, one subject with a list of 4 items (2 recalled) and a list
        of 8 items (4 recalled)
      - 0.25 and 0.5
      - 0.5 and 0.5
-   * - serial position curve, position 40, ``murd62`` subset
-     - 0.1938 (800 lists)
+   * - serial position curve, position 40, Murdock subset
+     - 0.1615 (960 lists)
      - 0.9688 (the 160 lists of 40 items)
 
 Items presented more than once in a list
@@ -417,7 +431,7 @@ both versions.
 
 In 0.2.2 the temporal clustering analysis raised ``KeyError: 'temporal'``
 for an egg made from lists of words of unequal lengths, such as the
-``murd62`` subset (0.3.0: 0.7129).
+Murdock subset (0.3.0: 0.7264).
 
 ``match='best'``
 ~~~~~~~~~~~~~~~~

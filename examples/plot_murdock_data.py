@@ -8,7 +8,10 @@ This example demonstrates analyzing the classic Murdock (1962) free recall datas
 which established the serial position effect as a fundamental phenomenon in memory
 research. The dataset contains 90 subjects (15 per condition) across 6 experimental
 conditions varying in list length (10, 15, 20, 30, or 40 items) and presentation
-rate (1 or 2 sec/item). Each subject completed 80 lists.
+rate (1 or 2 sec/item). Each subject completed 80 lists (one subject 79). The
+six conditions are hosted as six datasets in the Hugging Face repository
+contextlab/data and downloaded (once, then cached) with
+quail.datasets.load_dataset; they are stacked into one egg here.
 
 Conditions:
 - LL10-2s: 10 items, 2 sec/item (15 subjects, 80 lists each)
@@ -36,27 +39,18 @@ import quail
 import matplotlib.pyplot as plt
 
 
-# Load the Murdock 1962 dataset
-egg = quail.load_example_data('murd62')
+# Download (the first time) and load the six conditions
+conditions = {'LL10-2s': 'Murd62a-ll10pr2', 'LL15-2s': 'Murd62a-ll15pr2',
+              'LL20-1s': 'Murd62a-ll20pr1', 'LL20-2s': 'Murd62a-ll20pr2',
+              'LL30-1s': 'Murd62a-ll30pr1', 'LL40-1s': 'Murd62a-ll40pr1'}
+eggs = {condition: quail.datasets.load_dataset(name) for condition, name in conditions.items()}
+
+# Stack them into one egg (shorter lists are padded with empty positions), and
+# build subjgroup: the condition of each subject
+egg = quail.stack_eggs(list(eggs.values()))
+subjgroup = [condition for condition, e in eggs.items() for _ in range(e.n_subjects)]
 
 print(f"Loaded Murdock 1962 data: {egg.n_subjects} subjects, {egg.n_lists} lists per subject")
-
-# Define conditions
-conditions = ['LL10-2s', 'LL15-2s', 'LL20-1s', 'LL20-2s', 'LL30-1s', 'LL40-1s']
-
-# Build subjgroup: map each subject index to its condition name
-subjgroup = []
-for subj_idx in range(egg.n_subjects):
-    try:
-        sample = egg.pres.loc[(subj_idx, 0)][0]
-        if sample and 'Condition' in sample:
-            subjgroup.append(sample['Condition'])
-        else:
-            subjgroup.append('Unknown')
-    except (KeyError, IndexError, TypeError):
-        subjgroup.append('Unknown')
-
-print(f"Subject conditions: {len(set(subjgroup))} unique conditions")
 
 # Create listgroup for averaging across lists within each subject
 listgroup = ['average'] * egg.n_lists
@@ -64,7 +58,7 @@ listgroup = ['average'] * egg.n_lists
 # Create figure with 3 subplots in order: PFR, Lag-CRP, SPC
 fig, axes = plt.subplots(1, 3, figsize=(15, 5))
 
-# 1. Probability of First Recall - use quail's built-in plot with error bars
+# 1. Probability of First Recall - quail's built-in plot with error bars
 pfr = egg.analyze('pfr', listgroup=listgroup)
 pfr.plot(ax=axes[0], subjgroup=subjgroup, plot_type='subject', legend=True)
 
@@ -87,7 +81,6 @@ axes[1].set_title('Lag-CRP')
 axes[1].set_xlabel('Lag')
 axes[1].set_ylabel('Conditional Recall Probability')
 axes[1].set_xlim([-10, 10])
-axes[1].set_ylim([0, 0.5])
 axes[1].axvline(x=0, color='gray', linestyle='--', alpha=0.5)
 
 # Configure SPC plot

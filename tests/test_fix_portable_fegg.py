@@ -431,7 +431,7 @@ def test_saved_egg_holds_no_pandas_object(tmp_path):
 
 
 @pytest.mark.parametrize('dataset', ['automatic', 'manual', 'naturalistic',
-                                     'cmr', 'murd62', 'frfr'])
+                                     'frfr'])
 def test_bundled_eggs_hold_no_pandas_object(dataset):
     path = os.path.join(os.path.dirname(quail.__file__), 'data', dataset + '.egg')
     saved = joblib.load(path)

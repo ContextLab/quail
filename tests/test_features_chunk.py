@@ -7,6 +7,7 @@ import pytest
 import quail
 from quail import Egg
 from quail.helpers import chunk_egg, crack_egg, TIME_FIELDS
+from tests.conftest import murdock_subset
 
 
 def assert_same_egg(a, b):
@@ -24,9 +25,12 @@ def assert_same_egg(a, b):
             pd.testing.assert_frame_equal(ta, tb)
 
 
-@pytest.mark.parametrize('dataset', ['automatic', 'naturalistic', 'murd62'])
+@pytest.mark.parametrize('dataset', ['automatic', 'naturalistic', 'murdock'])
 def test_chunk_equals_crack_on_example_data(dataset):
-    egg = quail.load_example_data(dataset)
+    # 'murdock': the test subsets of the six hosted Murdock (1962) conditions,
+    # stacked (lists of 10 to 40 words)
+    egg = (murdock_subset() if dataset == 'murdock'
+           else quail.load_example_data(dataset))
     subjects = egg.pres.index.levels[0].tolist()
     lists = egg.pres.index.levels[1].tolist()
     picks = [([subjects[0]], [lists[0]]), ([subjects[-1]], lists[-3:]),

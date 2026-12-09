@@ -21,6 +21,14 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    # hosted datasets (quail.datasets) that the README and two tutorials
+    # download; kept between runs
+    - name: Cache downloaded datasets
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/quail
+        key: quail-data-${{ hashFiles('quail/data/datasets_index.json', 'quail/datasets.py') }}
+
     - name: Set up Python ${{ matrix.python-version }}
       uses: actions/setup-python@v5
       with:
@@ -86,6 +94,14 @@ jobs:
       SNOOZY_AUTO_INSTALL: "0"
     steps:
     - uses: actions/checkout@v4
+
+    # hosted datasets (quail.datasets) that the README and two tutorials
+    # download; kept between runs
+    - name: Cache downloaded datasets
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/quail
+        key: quail-data-${{ hashFiles('quail/data/datasets_index.json', 'quail/datasets.py') }}
 
     - name: Set up Python
       uses: actions/setup-python@v5

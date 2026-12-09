@@ -110,7 +110,7 @@ def test_fingerprint_plot_labels_the_feature_temporal(egg):
 
 @pytest.mark.parametrize('name, in_file', [
     ('automatic', set()), ('manual', set()), ('naturalistic', {'temporal'}),
-    ('cmr', {'Temporal'}), ('murd62', {'Temporal'}), ('frfr', {'temporal'})])
+    ('frfr', {'temporal'})])
 def test_bundled_data_is_converted_on_load(name, in_file, no_warnings):
     # what the file holds (the data files were not rewritten)
     saved = joblib.load(os.path.join(BUNDLED, name + '.egg'))

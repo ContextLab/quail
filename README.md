@@ -180,8 +180,9 @@ egg.info()
 <h2>Analyze some data</h2>
 
 ```python
-# Load example data (CMR dataset)
-egg = quail.load_example_data('cmr')
+# Download a dataset hosted by the Context Lab (free recall data of
+# Polyn, Norman & Kahana, 2009); see quail.datasets.list_datasets()
+egg = quail.datasets.load_dataset('PolyEtal09b')
 
 # Create listgroup for averaging across lists
 listgroup = ['average'] * egg.n_lists
@@ -225,7 +226,7 @@ analyzed_data.plot(title='Lag-CRP')
 <h2>Plot Memory Fingerprint</h2>
 
 ```python
-analyzed_data = egg.analyze('fingerprint', features=['Task', 'temporal'], listgroup=listgroup)
+analyzed_data = egg.analyze('fingerprint', features=['task', 'temporal'], listgroup=listgroup)
 analyzed_data.plot(title='Memory Fingerprint')
 ```
 ![Plot Fingerprint](docs/_static/plot_fingerprint.png)

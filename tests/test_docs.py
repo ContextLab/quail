@@ -8,9 +8,16 @@ Checks of the documentation against the installed package
 - the Sphinx build succeeds with warnings treated as errors
 
 Nothing here is mocked: the code blocks and notebooks are executed for real.
-No test needs network access, except that the speech decoding tutorial
-downloads the Whisper 'tiny' model the first time it runs (it is skipped when
-openai-whisper is not installed).  The tests are skipped when the repository's
+Some tests need network access: the README and the Polyn et al. (2009) and
+Murdock (1962) tutorials download hosted datasets with quail.datasets (once;
+they are cached), and the speech decoding tutorial downloads the Whisper
+'tiny' model the first time it runs (it is skipped when openai-whisper is not
+installed).
+
+Every notebook starts with an "Open in Colab" badge and a setup cell that
+installs quail in Colab (scripts/add_colab_cells.py writes both).  With
+QUAIL_RELEASE_CHECK=1, a release version of quail (no 'dev' or 'rc') fails if
+a notebook still installs quail, or downloads files, from a git branch.  The tests are skipped when the repository's
 docs folder is not there (e.g. when the tests run against an installed wheel).
 """
 import inspect
@@ -208,3 +215,55 @@ def test_sphinx_build(tmp_path):
     with open(os.path.join(out, 'tutorial', 'basic_analyze_and_plot.html'),
               encoding='utf-8') as f:
         assert '<img' in f.read()
+
+
+COLAB_BADGE = ('[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)]'
+               '(https://colab.research.google.com/github/ContextLab/quail/blob/master/'
+               'docs/tutorial/%s.ipynb)')
+
+
+def _read_notebook(name):
+    import json
+    with open(os.path.join(TUTORIALS, name + '.ipynb'), encoding='utf-8') as f:
+        nb = json.load(f)
+    for cell in nb['cells']:
+        if isinstance(cell['source'], list):
+            cell['source'] = ''.join(cell['source'])
+    return nb
+
+
+@pytest.mark.parametrize('name', _notebooks())
+def test_notebook_starts_with_colab_badge_and_setup(name):
+    nb = _read_notebook(name)
+    first, setup = nb['cells'][:2]
+    assert first['cell_type'] == 'markdown'
+    lines = first['source'].split('\n')
+    assert lines[0] == COLAB_BADGE % name
+    # the title follows the badge
+    assert [line for line in lines[1:] if line.strip()][0].startswith('# ')
+    assert setup['cell_type'] == 'code'
+    assert 'colab-setup' in setup['metadata']['tags']
+    assert setup['metadata']['nbsphinx'] == 'hidden'
+    assert "if 'google.colab' in sys.modules:" in setup['source']
+    assert re.search(r'^    %pip install -q "quail(\[[\w-]+\])?( @ git\+https://\S+|>=\S+)"$',
+                     setup['source'], flags=re.M), setup['source']
+    # exactly one setup cell
+    assert sum('colab-setup' in c['metadata'].get('tags', []) for c in nb['cells']) == 1
+
+
+@pytest.mark.skipif(os.environ.get('QUAIL_RELEASE_CHECK') != '1',
+                    reason='set QUAIL_RELEASE_CHECK=1 when preparing a release')
+@pytest.mark.parametrize('name', _notebooks())
+def test_released_notebooks_do_not_use_a_git_branch(name):
+    """At a release, Colab must install quail from PyPI and the notebooks must
+    download repository files from master (scripts/add_colab_cells.py: set
+    SOURCE and REF)"""
+    if re.search(r'dev|rc', quail.__version__):
+        pytest.skip('quail %s is not a release' % quail.__version__)
+    for cell in _read_notebook(name)['cells']:
+        if cell['cell_type'] != 'code':
+            continue
+        assert 'git+' not in cell['source'], cell['source']
+        for ref in re.findall(r'raw\.githubusercontent\.com/ContextLab/quail/([^/]+)/',
+                              cell['source']):
+            assert ref == 'master', cell['source']

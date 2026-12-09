@@ -12,49 +12,22 @@ The `automatic.egg` and `manual.egg` files contain data from:
 
 A description of the data format, along with documentation for loading in the data and carrying out the analyses from the paper may be found [here](https://cdl-quail.readthedocs.io/en/latest/tutorial.html).
 
-### Polyn et al. (2009) - Context Maintenance and Retrieval (CMR) model data
+### Polyn et al. (2009) and Murdock (1962): hosted data
 
-The `cmr.egg` file contains behavioral data from:
+Earlier versions of quail bundled the data of Polyn, Norman & Kahana (2009, *Psychological Review*) as `cmr.egg` and the data of Murdock (1962, *Journal of Experimental Psychology*) as `murd62.egg`. They are no longer in this folder: these and other free recall datasets are hosted in the Hugging Face repository [contextlab/data](https://huggingface.co/datasets/contextlab/data) and downloaded (once, then cached) with `quail.datasets`:
 
-> Polyn, S. M., Norman, K. A., & Kahana, M. J. (2009). A context maintenance and retrieval model of organizational processes in free recall. *Psychological Review*, 116(1), 129-156. https://doi.org/10.1037/a0014420
-
-This dataset contains 45 subjects who studied lists of 24 words each using either SIZE or ANIMACY encoding tasks. List types include:
-- **Control size**: All items studied using the size task
-- **Control animacy**: All items studied using the animacy task
-- **Shift**: The encoding task changed between size and animacy within the list
-
-Each item is a word (`item`) with the features `Task` (`Size` or `Animacy`), `Wordpool index` (index into the original wordpool), `Condition` (list type: `Control size`, `Control animacy` or `Shift`) and `temporal` (serial position, counted from 0).
-
-Load this dataset with:
 ```python
 import quail
-egg = quail.load_example_data('cmr')
+quail.datasets.list_datasets()                     # names of the hosted datasets
+egg = quail.datasets.load_dataset('PolyEtal09b')   # Polyn, Norman & Kahana (2009)
 ```
 
-### Murdock (1962) - Serial position effect in free recall
+| Former name | Hosted datasets |
+|-|-|
+| `cmr` | `PolyEtal09b` (features `task`, `task_rt`, `listtype`, `itemno`, `session`, `temporal`; with intrusions, repeated recalls and recall times) |
+| `murd62` | one dataset per condition: `Murd62a-ll10pr2`, `Murd62a-ll15pr2`, `Murd62a-ll20pr1`, `Murd62a-ll20pr2`, `Murd62a-ll30pr1`, `Murd62a-ll40pr1` (list length 10 to 40, presentation rate 1 or 2 s per item) |
 
-The `murd62.egg` file contains behavioral data from:
-
-> Murdock, B. B. (1962). The serial position effect of free recall. *Journal of Experimental Psychology*, 64(5), 482-488. https://doi.org/10.1037/h0045106
-
-This classic dataset contains 7200 trials across 6 experimental conditions varying in list length and presentation rate:
-
-| Condition | List Length | Presentation Rate | Trials |
-|-----------|-------------|-------------------|--------|
-| LL10-2s   | 10 items    | 2 sec/item        | 1200   |
-| LL15-2s   | 15 items    | 2 sec/item        | 1200   |
-| LL20-1s   | 20 items    | 1 sec/item        | 1200   |
-| LL20-2s   | 20 items    | 2 sec/item        | 1200   |
-| LL30-1s   | 30 items    | 1 sec/item        | 1200   |
-| LL40-1s   | 40 items    | 1 sec/item        | 1200   |
-
-Each item is a number (`item`; the words themselves are not part of the data) with the features `List length`, `Rate` (presentation rate in seconds per item), `Condition` (as in the table) and `temporal` (serial position, counted from 0).
-
-Load this dataset with:
-```python
-import quail
-egg = quail.load_example_data('murd62')
-```
+`quail.datasets.dataset_info(name)` gives the citation and a description of each dataset, and `egg.meta` describes the conversion from the source archive.
 
 ### Manning et al. (2023) - Feature and order manipulations in free recall (FRFR)
 
