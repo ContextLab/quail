@@ -45,7 +45,7 @@ REVISION_PLACEHOLDER = 'SET-TO-COMMIT-HASH-AFTER-UPLOAD'
 
 #: Commit of ``contextlab/data`` that quail downloads from.  Set with
 #: ``python scripts/build_hf_dataset.py --set-revision <commit hash>``.
-REVISION = '7b26e73d4c017003d36ce3cb7e3e6933030ecda2'
+REVISION = '9e5ced19ef38440ad1bb41ffa31f402ea482b013'
 
 #: The manifest shipped with quail: dataset name -> file, sha256, size, DOI,
 #: citation, description.
