@@ -268,10 +268,15 @@ def _howard_exp1(raw, fname, label):
     trials = five_line_trials(
         blocks, style='lag_only', pres_name=pres_name, resp_name=resp_name,
         info=lambda h: (h[0], dict(session=h[1], trial=h[2], condition=label)), counters=c)
+    # the lists of a subject in the order in which they were run
+    first = {}
+    for i, t in enumerate(trials):
+        first.setdefault(t['subject'], i)
+    trials.sort(key=lambda t: (first[t['subject']], t['info']['session'], t['info']['trial']))
     notes = ['Experiment 1, %s free recall (%s). The same 62 subjects are in Immed.dat and '
-             'Delay.dat; the lists of each file are in file order. meta["lists"][..]["trial"] is '
-             'the third header field; it is not in increasing order in the file and is not unique '
-             'within every subject across the two files, so the lists were not re-ordered by it.'
+             'Delay.dat. meta["lists"][..]["trial"] is the third header field (trial number in the '
+             'session); it is not in increasing order in the file, so the lists are ordered by it. '
+             'Subject 109 has trial 18 in both files (same list and responses).'
              % (label, fname),
              'README gives the header as "Subject trial cumulative_trial" for Experiment 1; the files '
              'have 4 fields: subject, 1, trial, condition (0 in Immed.dat, 1 in Delay.dat).',

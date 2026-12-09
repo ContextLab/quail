@@ -6,7 +6,7 @@ unit tests need no network connection:
 
 Each file tests/data/hosted/<name>.egg holds some subjects of the hosted
 dataset <name> (quail.datasets.load_dataset(name), at quail.datasets.REVISION),
-cut with quail.crack_egg and otherwise unchanged, except that the per-subject
+cut with quail.crack_egg and otherwise unchanged (date_created included), except that the per-subject
 entries of the meta data (meta['subjects'], meta['lists'], meta['condition'],
 meta['listgroup'], ...) are cut to the same subjects.  The meta data of the egg
 say where it comes from (meta['test_subset']).  tests/test_hosted_subsets.py
@@ -74,6 +74,9 @@ def subset(egg, subjects):
     if 'n_subjects' in meta:
         meta['n_subjects'] = len(subjects)
     part.meta = meta
+    # the date of the source egg, not of this run, so that the file depends only on
+    # the source egg (crack_egg stamps the current time)
+    part.date_created = egg.date_created
     return part
 
 

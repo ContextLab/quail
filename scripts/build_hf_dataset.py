@@ -70,19 +70,28 @@ EXPERIMENT = {
     'HealKaha14': 'PEERS sessions 1-7: free recall of word lists.',
     'MillEtal13': 'Free recall of items delivered in a virtual town.',
     'PolyEtal11': 'Free recall of uncategorized and categorized lists, and recall by category of '
-                  'categorized lists.',
+                  'categorized lists, intermixed in a pseudorandom order within sessions; lists '
+                  'are in the order they were run.',
     'PolyEtal09b': 'Free recall of lists studied with size or animacy encoding tasks; practice '
                    'lists are included and flagged.',
     'PolyEtal09a': 'Free recall with encoding tasks (the source file is undocumented).',
     'KleiEtal05': 'Multi-trial free recall (two conditions) and serial recall, 5 study-test '
                   'attempts per list.',
     'HowaKaha99': 'Experiment 1, immediate and delayed free recall; Experiment 2, '
-                  'continuous-distractor free recall with 4 inter-presentation intervals.',
+                  'continuous-distractor free recall with 4 inter-presentation intervals; lists '
+                  'are in the order they were run (session, trial). The paper reports 63 '
+                  'participants in Experiment 1 (p. 927); the archive holds 62, and no reason is '
+                  'given.',
     'KahaEtal02': 'Experiment 1, immediate free recall, and Experiment 2, delayed free recall, '
-                  'young and older adults.',
+                  'young and older adults. The paper reports a separate sample for each '
+                  'experiment (pp. 534, 536) and does not state whether participants overlap; 13 '
+                  'subject numbers are shared between the young-adult files of the two '
+                  'experiments, which is unresolved.',
     'HowaEtal07a': 'Free recall of lists that contain a twice-presented word.',
     'ZaroEtal06': 'Experiments 1-3 (Experiment 2 with young and older adults): free recall of '
-                  'lists with items repeated across lists.',
+                  'lists with items repeated across lists. The paper reports a separate sample '
+                  'for each experiment (pp. 795, 797, 799) and does not state whether '
+                  'participants overlap.',
     'GoloEtal08': 'Free and serial recall, young and older adults; practice lists included.',
     'LohnKaha14': 'PEERS sessions 9-16, recall sequences only.',
     'Murd62a': 'Free recall in the six conditions of Murdock (1962) (list length 10, 15, 20, 30 '

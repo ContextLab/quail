@@ -114,9 +114,12 @@ def convert(name, raw):
             t['condition'] = condition
             t['listgroup'] = group(t['info']) if callable(group) else group
             trials.append(t)
-        label = condition if group is None else (group if condition is None else
-                                                 '%s, %s' % (condition, group if isinstance(
-                                                     group, str) else 'all lists'))
+        if group is None:
+            label = condition
+        elif callable(group):
+            label = part if condition is None else '%s, all lists' % condition
+        else:
+            label = group if condition is None else '%s, %s' % (condition, group)
         part_notes.append((label, out['notes']))
         for k, v in out.get('meta_extra', {}).items():
             extra.setdefault(k, {})[label] = v
@@ -139,6 +142,7 @@ def convert(name, raw):
                  % (design, len(study['parts']), '; '.join(
                      '%s (%s)' % (part, specs.PARTS[part][1]) for part, _, _ in study['parts'])))
     notes.append('How the archive shows the design: ' + study['evidence'])
+    notes += ['From the paper: ' + n for n in study.get('paper_notes', ())]
     if any(c is not None for c in conditions):
         notes.append("meta['condition'] gives the between-subject condition of each subject (%s). "
                      "Subjects of different conditions are different subjects of the egg even "
@@ -173,6 +177,8 @@ def convert(name, raw):
     meta = _source_meta(name, archive, study['experiment'])
     meta.update(items=items.pop(), design=study['design'], conversion_notes=notes,
                 time_checks=checks)
+    if study.get('paper_notes'):
+        meta['paper_notes'] = list(study['paper_notes'])
     if any(c is not None for c in conditions):
         meta['condition'] = conditions
     if has_lists:

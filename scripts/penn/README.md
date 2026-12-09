@@ -135,14 +135,14 @@ real files; the end-to-end tests need the data:
 |`HealEtal14a`|HealEtal14|PEERS sessions 1-14||
 |`HealKaha14`|HealKaha14|PEERS sessions 1-7||
 |`MillEtal13`|MillEtal12a|items delivered in a virtual town||
-|`PolyEtal11`|PolyEtal11|categorized lists: free recall and recall by category|lists `fr`, `cued` (within)|
+|`PolyEtal11`|PolyEtal11|categorized lists: free recall and recall by category|lists `fr-uncategorized`, `fr-categorized`, `cued` (within; the archive's `rec_task` 1-3), in the order they were run|
 |`PolyEtal09b`|PolyEtal09|size/animacy encoding tasks (Psychological Review CMR paper)||
 |`PolyEtal09a`|PolyEtalTulv|encoding tasks (Neuropsychologia paper; undocumented file)||
 |`KleiEtal05`|KleiEtal05|multi-trial free recall and serial recall||
-|`HowaKaha99`|HowaKaha99|immediate, delayed, continuous-distractor free recall|`exp1`, `exp2` (between); lists `immediate`, `delayed`, `ipi0s`, `ipi2s`, `ipi8s`, `ipi16s` (within)|
-|`KahaEtal02`|KahaEtal02|immediate (Exp. 1) and delayed (Exp. 2) free recall|`exp1-young`, `exp1-older`, `exp2-young`, `exp2-older` (between)|
+|`HowaKaha99`|HowaKaha99|immediate, delayed, continuous-distractor free recall|`exp1`, `exp2` (between); lists `immediate`, `delayed`, `ipi0s`, `ipi2s`, `ipi8s`, `ipi16s` (within), in the order they were run (session, trial). The paper reports 63 Exp. 1 participants (p. 927); the archive holds 62, no reason given|
+|`KahaEtal02`|KahaEtal02|immediate (Exp. 1) and delayed (Exp. 2) free recall|`exp1-young`, `exp1-older`, `exp2-young`, `exp2-older` (between). The paper reports each experiment's sample separately (pp. 534, 536) and does not state whether they overlap; 13 subject numbers are shared between the Exp. 1 and Exp. 2 young-adult files (unresolved)|
 |`HowaEtal07a`|HowaEtal07|lists with a repeated word||
-|`ZaroEtal06`|ZaroEtal06|items repeated across lists|`exp1`, `exp2-young`, `exp2-older`, `exp3` (between)|
+|`ZaroEtal06`|ZaroEtal06|items repeated across lists|`exp1`, `exp2-young`, `exp2-older`, `exp3` (between). The paper reports a separate sample for each experiment (pp. 795, 797, 799) and does not state whether they overlap|
 |`GoloEtal08`|GoloEtal08|free and serial recall|`young`, `older` (between)|
 |`LohnKaha14`|LohnKaha14b|PEERS sessions 9-16, positions only||
 |`Murd62a`|LohnKaha14b|the six conditions of Murdock (1962), positions only|`ll10-2s`, `ll15-2s`, `ll20-2s`, `ll20-1s`, `ll30-1s`, `ll40-1s` (between)|

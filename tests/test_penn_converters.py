@@ -627,12 +627,20 @@ def test_combined_egg_equals_its_parts(study):
         assert len(where) == egg.n_subjects
         everything = ['all'] * egg.n_lists
 
-        # part of each list group label
-        fixed = {g: p for p, _, g in parts if isinstance(g, str)}
-        computed = [p for p, _, g in parts if callable(g)]
+        # every part converted on its own, and the part of each list group label (a
+        # label computed from the list info belongs to the part whose lists give it)
+        alone_parts = {part: convert_all.convert_part(part, RAW) for part, _, _ in parts}
+        label_part = {}
+        for part, _, g in parts:
+            if g is None:
+                continue
+            for t in alone_parts[part][1]:
+                label = g(t['info']) if callable(g) else g
+                assert label_part.setdefault(label, part) == part, label
+        assert len(label_part) >= sum(g is not None for _, _, g in parts)
 
         def part_of(label):
-            return None if label is None else fixed.get(label) or computed[0]
+            return None if label is None else label_part[label]
 
         by_subject = {}
         if listgroups is not None:
@@ -650,7 +658,7 @@ def test_combined_egg_equals_its_parts(study):
 
         n_compared = 0
         for part, condition, group in parts:
-            pegg, _, _ = convert_all.convert_part(part, RAW)
+            pegg = alone_parts[part][0]
             for a in ANALYSES:
                 alone = pegg.analyze(a, listgroup=['all'] * pegg.n_lists).get_data()
                 for j, label in enumerate(pegg.meta['subjects']):
@@ -664,7 +672,7 @@ def test_combined_egg_equals_its_parts(study):
                                           listgroup=['all'] * pegg.n_lists).get_data()
                     _compare_rows(by_condition[a].loc[(condition, 'all')], pooled.iloc[0],
                                   '%s %s condition %s' % (part, a, condition))
-            # the same lists, in the same order within each part
+            # the same lists
             mine = [i for i in range(egg.n_subjects) if
                     (None if conditions is None else conditions[i]) == condition]
             assert sum(len(l) for l in pegg.meta['lists']) == sum(
@@ -715,3 +723,53 @@ def test_fetch_archives_refuses_unsafe_members(tmp_path):
         assert not (tmp_path / 'out2').exists()
     # every archive used by an egg is in archives.py, with a sha256
     assert set(fetch_archives.used_archives()) <= set(ARCHIVES)
+
+
+def _study_lists(study):
+    if not RAW or not os.path.isdir(os.path.join(RAW, specs.EGGS[study][0])):
+        pytest.skip('QUAIL_PENN_RAW is not set or has no folder %s' % specs.EGGS[study][0])
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        egg, trials, repeat_codes = convert_all.convert(study, RAW)
+    return egg
+
+
+def test_howard1999_lists_are_in_the_order_they_were_run():
+    """Howard & Kahana (1999), Exp. 1: immediate and delayed lists were randomized within
+    participant, so in the egg (lists by session and trial number) the labels interleave."""
+    egg = _study_lists('HowaKaha99')
+    meta = egg.meta
+    n_interleaved = 0
+    for i, (lists, labels) in enumerate(zip(meta['lists'], meta['listgroup'])):
+        keys = [(int(lst['session']), int(lst['trial'])) for lst in lists]
+        assert keys == sorted(keys), meta['subjects'][i]
+        labels = [x for x in labels if x is not None]
+        assert len(labels) == len(lists)
+        if meta['condition'][i] == 'exp1':
+            assert set(labels) <= {'immediate', 'delayed'}
+            assert all(lst['condition'] == x for lst, x in zip(lists, labels))
+            # practice trials 1 and 2 are not in the archive
+            assert min(k[1] for k in keys) >= 3
+            switches = sum(a != b for a, b in zip(labels, labels[1:]))
+            n_interleaved += switches > 1
+        else:
+            assert all(x == 'ipi%ds' % lst['ipi_s'] for lst, x in zip(lists, labels))
+    # every Exp. 1 subject switches condition more than once (not all immediate, then all
+    # delayed)
+    assert n_interleaved == meta['condition'].count('exp1') == 62
+
+
+def test_polyn2011_list_groups_are_the_trial_types_of_the_archive():
+    """Polyn et al. (2011): three trial types (rec_task 1-3 of the archive)."""
+    egg = _study_lists('PolyEtal11')
+    want = {'uncategorized list, free recall': 'fr-uncategorized',
+            'categorized list, free recall': 'fr-categorized',
+            'categorized list, recall by category': 'cued'}
+    counts = {}
+    for lists, labels in zip(egg.meta['lists'], egg.meta['listgroup']):
+        keys = [(int(lst['session']), int(lst['trial'])) for lst in lists]
+        assert keys == sorted(keys)
+        for lst, x in zip(lists, labels):
+            assert x == want[lst['rec_task']]
+            counts[x] = counts.get(x, 0) + 1
+    assert set(counts) == set(want.values())

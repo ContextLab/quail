@@ -90,6 +90,12 @@ def _ipi_label(info):
     return 'ipi%ds' % info['ipi_s']
 
 
+def _polyn_label(info):
+    return {'uncategorized list, free recall': 'fr-uncategorized',
+            'categorized list, free recall': 'fr-categorized',
+            'categorized list, recall by category': 'cued'}[info['rec_task']]
+
+
 def _session_trial(trial):
     return (int(trial['info']['session']), int(trial['info']['trial']))
 
@@ -120,6 +126,12 @@ STUDIES = {
                  'The young-adult files of Exp. 1 (subjects 15-46) and Exp. 2 (1-27) share 13 '
                  'numbers, but nothing in the archive says that a number names the same person '
                  'in the two experiments, so they are treated as different people.',
+        paper_notes=[
+            'Kahana et al. (2002) report the participants of each experiment separately (Exp. 1, '
+            'p. 534: 31 younger, 13 men and 18 women, and 28 older adults; Exp. 2, p. 536: 25 '
+            'younger, 5 men and 20 women, and 25 older adults) and do not state whether any person '
+            'took part in both experiments. The young-adult files of Exp. 1 and Exp. 2 share 13 '
+            'subject numbers; whether they name the same people is unresolved.'],
         parts=[('KahaEtal02-exp1-young', 'exp1-young', None),
                ('KahaEtal02-exp1-older', 'exp1-older', None),
                ('KahaEtal02-exp2-young', 'exp2-young', None),
@@ -133,6 +145,11 @@ STUDIES = {
                  '0-62, 0-41, 1-28), so they are positions in a file, not identifiers of people. '
                  'Whether a person took part in more than one experiment cannot be established '
                  'from the archive; the four groups are treated as different people.',
+        paper_notes=[
+            'Zaromb et al. (2006) report a separate sample for each experiment (Exp. 1, p. 795: 100 '
+            'undergraduates; Exp. 2, p. 797: 63 students and 42 older adults; Exp. 3, p. 799: 28 '
+            'undergraduates) and do not state whether any person took part in more than one '
+            'experiment.'],
         parts=[('ZaroEtal06-exp1', 'exp1', None), ('ZaroEtal06-exp2-young', 'exp2-young', None),
                ('ZaroEtal06-exp2-older', 'exp2-older', None), ('ZaroEtal06-exp3', 'exp3', None)]),
     'HowaKaha99': dict(
@@ -148,9 +165,25 @@ STUDIES = {
                  'subject. Exp. 1 and Exp. 2 are different experiments of the README; two subject '
                  'numbers occur in both, which the archive does not explain, and the two '
                  'experiments are treated as different people.',
+        paper_notes=[
+            'Howard & Kahana (1999), Exp. 1 (p. 927): "Sixty-three Brandeis undergraduates '
+            'participated"; the archive holds 62 subjects, and neither the paper nor the archive '
+            'gives a reason for the difference.',
+            'Exp. 1 (p. 928): "Participants were given 25 lists, with conditions randomized within '
+            'participant after the first two practice trials." The archive has trial numbers 3-25 '
+            'only (no subject has trial 1 or 2), so the two practice trials are not in the data. '
+            "Each subject's lists are ordered by trial number, so immediate and delayed lists "
+            'interleave as they were run.',
+            'Subject 109 of Exp. 1 has trial 18 in both Immed.dat and Delay.dat, with the same '
+            'presented list and the same responses; the archive does not say which condition it '
+            'belongs to. Both copies are kept (the immediate one first).',
+            'Exp. 2 (p. 930): 16 participants in 10 sessions, "15 trials in a 1-hr session"; '
+            'data of the trial session were excluded by the authors. Lists are ordered by session, '
+            'then trial number.'],
         parts=[('HowaKaha99-exp1-immediate', 'exp1', 'immediate'),
                ('HowaKaha99-exp1-delayed', 'exp1', 'delayed'),
-               ('HowaKaha99-exp2', 'exp2', _ipi_label)]),
+               ('HowaKaha99-exp2', 'exp2', _ipi_label)],
+        order=_session_trial),
     'GoloEtal08': dict(
         experiment='free and serial recall, young and older adults; practice lists included',
         design='between',
@@ -178,7 +211,12 @@ STUDIES = {
                  'identifier" (README); each of the 23 subjects has free-recall lists (rec_task 1 '
                  'and 2) and recall-by-category lists (rec_task 3), interleaved in the same '
                  'sessions.',
-        parts=[('PolyEtal11-fr', None, 'fr'), ('PolyEtal11-cued', None, 'cued')],
+        paper_notes=[
+            'Polyn et al. (2011, p. 767): sessions 2 and 3 had "four trials of uncategorized free '
+            'recall, five trials of categorized free recall, and five trials of '
+            'recall-by-category", intermixed in a pseudorandom order. The list-group labels follow '
+            "the archive's rec_task: 1 = 'fr-uncategorized', 2 = 'fr-categorized', 3 = 'cued'."],
+        parts=[('PolyEtal11-fr', None, _polyn_label), ('PolyEtal11-cued', None, _polyn_label)],
         order=_session_trial),
 }
 
