@@ -531,3 +531,47 @@ def test_egg_survives_save_and_load(converted, tmp_path):
     back = quail.load_egg(path)
     assert (back.n_subjects, back.n_lists, back.list_length) == \
         (egg.n_subjects, egg.n_lists, egg.list_length)
+
+
+def test_conversion_is_deterministic(tmp_path):
+    """Two conversions of the same archive give the same file, byte for byte."""
+    if not RAW or not os.path.isdir(os.path.join(RAW, 'MillEtal12a')):
+        pytest.skip('QUAIL_PENN_RAW is not set or has no folder MillEtal12a')
+    data = []
+    for run in ('a', 'b'):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            egg, trials, repeat_codes = convert_all.convert('MillEtal13', RAW)
+        path = tmp_path / run / 'MillEtal13.egg'
+        path.parent.mkdir()
+        common.save_and_reload(egg, str(path))
+        data.append(path.read_bytes())
+    assert data[0] == data[1]
+    # the time of the Wayback snapshot, not of the conversion
+    assert egg.date_created == '2019-06-15T23:52:01Z'
+    assert quail.load_egg(str(path)).date_created == '2019-06-15T23:52:01Z'
+
+
+def test_fetch_archives_refuses_unsafe_members(tmp_path):
+    import io
+    import tarfile
+    import fetch_archives
+    from archives import ARCHIVES
+    good = tmp_path / 'good.tgz'
+    with tarfile.open(good, 'w:gz') as t:
+        info = tarfile.TarInfo('folder/data.txt')
+        info.size = 5
+        t.addfile(info, io.BytesIO(b'hello'))
+    assert fetch_archives.unpack(str(good), str(tmp_path / 'out')) == 1
+    assert (tmp_path / 'out' / 'folder' / 'data.txt').read_bytes() == b'hello'
+    for name in ('../evil.txt', '/abs.txt'):
+        bad = tmp_path / 'bad.tgz'
+        with tarfile.open(bad, 'w:gz') as t:
+            info = tarfile.TarInfo(name)
+            info.size = 1
+            t.addfile(info, io.BytesIO(b'x'))
+        with pytest.raises(ValueError, match='unsafe'):
+            fetch_archives.unpack(str(bad), str(tmp_path / 'out2'))
+        assert not (tmp_path / 'out2').exists()
+    # every archive used by an egg is in archives.py, with a sha256
+    assert set(fetch_archives.used_archives()) <= set(ARCHIVES)

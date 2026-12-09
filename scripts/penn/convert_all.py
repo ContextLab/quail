@@ -1,10 +1,18 @@
 """Converts the Penn Computational Memory Lab archive datasets to quail eggs.
 
     python scripts/penn/convert_all.py --raw <unpacked dir> --out <dir> [--only NAME ...]
+        [--allow-dirty]
 
 <unpacked dir> holds one folder per archive (HealKaha15/, PolyEtal09/, ...),
-each the unpacked .tgz.  Writes <out>/<egg name>.egg and <out>/eggs.json (the
-table egg name -> archive, experiment, citation, validation numbers).
+each the unpacked .tgz (scripts/penn/fetch_archives.py makes it).  Writes
+<out>/<egg name>.egg, <out>/eggs.json (the table egg name -> archive, experiment,
+citation, validation numbers) and <out>/provenance.json (quail commit, Python and
+package versions, the archives used).
+
+The eggs depend only on the archives and the quail commit: the conversion refuses to
+run when the quail tree has uncommitted changes that affect the output (see
+provenance.REPRO_PATHS), unless --allow-dirty is given; provenance.json then says
+"reproducible": false and the eggs must not be uploaded.  See REPRODUCE.md.
 """
 import argparse
 import json
@@ -13,11 +21,21 @@ import sys
 import time
 import warnings
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+# the quail of this tree (the recorded commit), not an installed one
+sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, HERE)
 
 import common  # noqa: E402
+import provenance  # noqa: E402
 import specs  # noqa: E402
 from archives import ARCHIVES  # noqa: E402
+
+
+def snapshot_date(timestamp):
+    """Wayback timestamp YYYYMMDDhhmmss -> 'YYYY-MM-DDThh:mm:ssZ'."""
+    t = timestamp
+    return '%s-%s-%sT%s:%s:%sZ' % (t[:4], t[4:6], t[6:8], t[8:10], t[10:12], t[12:14])
 
 
 def convert(name, raw):
@@ -47,7 +65,10 @@ def convert(name, raw):
                 wayback_timestamp=src['wayback_timestamp'], sha256=src['sha256'],
                 items=out['items'], conversion_notes=notes, time_checks=checks)
     meta.update(out.get('meta_extra', {}))
-    egg = common.build_egg(trials, meta, list_features=out.get('list_features', ()))
+    # date_created is the time of the archive snapshot, so that the egg file depends only
+    # on the archive and the code (not on when the conversion ran)
+    egg = common.build_egg(trials, meta, list_features=out.get('list_features', ()),
+                           date_created=snapshot_date(src['wayback_timestamp']))
     return egg, trials, out.get('repeat_codes', specs.REPEAT_CODES[family])
 
 
@@ -56,12 +77,21 @@ def main(argv=None):
     ap.add_argument('--raw', required=True, help='folder with the unpacked archives')
     ap.add_argument('--out', required=True, help='folder to write the eggs to')
     ap.add_argument('--only', nargs='*', help='egg names to convert (default: all)')
+    ap.add_argument('--allow-dirty', action='store_true',
+                    help='run even if the quail tree has uncommitted changes (the eggs are then '
+                         'marked not reproducible and must not be uploaded)')
     args = ap.parse_args(argv)
+    state = provenance.require_clean(args.allow_dirty, 'convert_all.py')
     warnings.simplefilter('ignore')
     os.makedirs(args.out, exist_ok=True)
     names = args.only or list(specs.EGGS)
+    unknown = [n for n in names if n not in specs.EGGS]
+    if unknown:
+        raise SystemExit('unknown egg names: %s' % ', '.join(unknown))
     table_path = os.path.join(args.out, 'eggs.json')
     table = json.load(open(table_path)) if os.path.exists(table_path) else {}
+    prov_path = os.path.join(args.out, 'provenance.json')
+    prov = write_provenance(prov_path, state, names, table)
     failed = []
     for name in names:
         t0 = time.time()
@@ -86,11 +116,48 @@ def main(argv=None):
                  result['n_repeats'], row['recall_times'], size / 1e6, time.time() - t0), flush=True)
         with open(table_path, 'w') as f:
             json.dump(table, f, indent=1)
+            f.write('\n')
     if failed:
         print('FAILED:', ', '.join(failed))
         return 1
+    print('quail commit %s%s; provenance: %s'
+          % (prov['quail_commit'], '' if prov['reproducible'] else ' (NOT REPRODUCIBLE: '
+             'uncommitted changes)', prov_path))
     return 0
 
 
+def write_provenance(path, state, names, table):
+    """Writes <out>/provenance.json.  Eggs already in the folder (from an earlier run with
+    --only) must come from the same commit."""
+    prov = dict(quail_commit=state['commit'], quail_commit_date=state['commit_date'],
+                reproducible=not state['dirty'], uncommitted_changes=state['dirty'],
+                environment=provenance.environment(), eggs={})
+    if os.path.exists(path):
+        old = json.load(open(path))
+        if (old.get('quail_commit'), old.get('reproducible')) != (prov['quail_commit'],
+                                                                 prov['reproducible']) and table:
+            raise SystemExit('%s holds eggs converted at quail commit %s (reproducible: %s); '
+                             'convert into an empty folder' % (os.path.dirname(path),
+                                                              old.get('quail_commit'),
+                                                              old.get('reproducible')))
+        if old.get('environment') != prov['environment'] and table:
+            raise SystemExit('%s holds eggs converted with other package versions (%s); '
+                             'convert into an empty folder' % (os.path.dirname(path),
+                                                              old.get('environment')))
+        prov['eggs'] = old.get('eggs', {})
+    for name in names:
+        archive, experiment = specs.EGGS[name][:2]
+        src = ARCHIVES[archive]
+        prov['eggs'][name] = dict(archive=archive, experiment=experiment,
+                                  source_url=src['source_url'],
+                                  wayback_timestamp=src['wayback_timestamp'],
+                                  archive_sha256=src['sha256'])
+    prov['eggs'] = dict(sorted(prov['eggs'].items()))
+    with open(path, 'w') as f:
+        json.dump(prov, f, indent=1)
+        f.write('\n')
+    return prov
+
+
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(provenance.main_guard(main))

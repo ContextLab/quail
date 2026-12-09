@@ -13,8 +13,12 @@ Wayback URL, the Wayback timestamp and the sha256 of the `.tgz` file; the same f
 written into the `meta` of every egg. `notes/penn/catalog.md` documents the file formats, and
 `notes/penn/not_fetched.md` lists the datasets that could not be downloaded.
 
-To get the data again: download each `source_url` of `archives.py`, check its sha256, and unpack
-each archive into its own folder named after the archive (the key of `ARCHIVES`):
+To get the data again, run `fetch_archives.py` (it downloads each `source_url` of `archives.py`,
+checks its sha256, and unpacks each archive into its own folder named after the archive, the
+key of `ARCHIVES`):
+
+    python scripts/penn/fetch_archives.py --archives <archives> --raw <raw>
+
 
     <raw>/HowaKaha99/...   <raw>/PolyEtal09/...   <raw>/HealEtal14/...   and so on
 
@@ -39,6 +43,11 @@ citation and the validation numbers). For every egg it
    (`egg.analyze('spc')`), number of intrusions and number of repeats; a mismatch is an error,
 4. saves the egg, loads it back with `quail.load_egg` and checks that nothing changed.
 
+The conversion refuses to run when the quail tree has uncommitted changes that affect the eggs
+(`--allow-dirty` overrides; the eggs are then marked not reproducible in
+`<dir>/provenance.json`). `REPRODUCE.md` describes how the hosted copy is built and how to
+rebuild it byte for byte.
+
 `plot_checks.py` draws the serial position curve and lag-CRP of each egg with `quail.plot`.
 
 Tests: `tests/test_penn_converters.py`. The parsing helpers are tested on short excerpts of the
@@ -51,6 +60,10 @@ real files; the end-to-end tests need the data:
 |file|what|
 |-|-|
 |`convert_all.py`|entry point|
+|`fetch_archives.py`|downloads, checks and unpacks the archives|
+|`provenance.py`|quail commit, uncommitted changes, package versions of a build|
+|`sources.json`, `check_sources.py`|citations of the hosted datasets (cdl.bib, checked against Crossref) and the script that made them|
+|`REPRODUCE.md`|how to rebuild the hosted datasets byte for byte|
 |`specs.py`|one entry per egg (archive, experiment, loader) and the list of experiments not converted, with reasons|
 |`archives.py`|citation, Wayback URL, timestamp and sha256 of each archive|
 |`common.py`|trials -> egg, validation against the raw codes, save/reload check|
@@ -81,6 +94,8 @@ real files; the end-to-end tests need the data:
   labels; the egg numbers subjects 0..n-1 in order of first appearance), `lists` (for every
   subject, the list-level fields of each list), `items`, `conversion_notes` (read these: codes,
   skipped material, disagreements between README and data), `time_checks`, `converter_version`.
+- `date_created`: the time of the archive's Wayback snapshot (not of the conversion), so that the
+  egg file is the same every time it is made.
 - Subjects with fewer lists than others have empty rows at the end (quail pads them); analyses
   give NaN for those rows.
 - `subjgroup`/`listgroup` are not set. To analyze by a list-level field, build a per-subject

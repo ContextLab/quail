@@ -64,7 +64,7 @@ def _plain(x):
     return x
 
 
-def build_egg(trials, meta, list_features=(), with_times=None):
+def build_egg(trials, meta, list_features=(), with_times=None, date_created=None):
     """
     Builds a quail.Egg from trials.
 
@@ -75,7 +75,8 @@ def build_egg(trials, meta, list_features=(), with_times=None):
     the presented item plus 'recall_type' ('correct', 'prior-list',
     'extra-list', 'intrusion'), 'intrusion_lag' and any `extra` keys.
     Intrusions have the item features set to None ('temporal' NaN) unless the
-    data give them.
+    data give them.  date_created: stored as the egg's date_created (quail sets the
+    current time otherwise, which makes the file differ from run to run).
     """
     import quail
 
@@ -132,7 +133,7 @@ def build_egg(trials, meta, list_features=(), with_times=None):
         converter_version=CONVERTER_VERSION,
         intrusion_item=INTRUSION,
     )
-    kwargs = dict(pres=pres, rec=rec, meta=meta)
+    kwargs = dict(pres=pres, rec=rec, meta=meta, date_created=date_created)
     if with_times:
         kwargs['rec_onsets'] = onsets
     return quail.Egg(**kwargs)

@@ -247,3 +247,36 @@ def test_hf_every_dataset_matches_the_manifest(tmp_path, monkeypatch):
     monkeypatch.setenv('QUAIL_DATA_DIR', str(tmp_path))
     for name in datasets.list_datasets():
         assert os.path.getsize(datasets.fetch(name)) == datasets.dataset_info(name)['size']
+
+
+def test_build_is_deterministic_and_records_how(hf_copy, tmp_path):
+    """A second build gives the same files byte for byte; the index records the commit,
+    the environment and the commands, and no build time."""
+    out, index, manifest = hf_copy
+    out2 = tmp_path / 'again'
+    manifest2 = tmp_path / 'datasets_index.json'
+    build_hf_dataset.build(None, str(out.parent / 'sources.json'), str(out2),
+                           quail_eggs=list(SPECS), quail_egg_specs=SPECS, commit='0' * 40,
+                           manifest=str(manifest2))
+    files = sorted(p.relative_to(out) for p in out.rglob('*') if p.is_file())
+    assert files == sorted(p.relative_to(out2) for p in out2.rglob('*') if p.is_file())
+    for rel in files:
+        assert (out / rel).read_bytes() == (out2 / rel).read_bytes(), rel
+    assert manifest.read_bytes() == manifest2.read_bytes()
+    # the commit was given by the caller (and the sources file is not in the tree):
+    # recorded as not reproducible, and the card says so
+    assert index['quail_commit'] == '0' * 40 and index['reproducible'] is False
+    assert index['built'] is None  # git does not know the commit: no date
+    rep = index['reproduce']
+    assert rep['build_environment']['packages']['quail'] == quail.__version__
+    assert any('convert_all.py' in c for c in rep['commands'])
+    assert rep['sources']['sha256'] == build_hf_dataset.sha256(str(out.parent / 'sources.json'))
+    card = (out / 'README.md').read_text()
+    assert 'This build is not reproducible and must not be uploaded' in card
+    assert 'with uncommitted changes' not in card + (out / 'index.md').read_text()
+    # --verify: every file matches the manifest, but the build is not reproducible
+    assert build_hf_dataset.verify(str(out), str(manifest)) == [
+        'index.json: "reproducible" is not true']
+    (out2 / 'behavioral' / 'ZimaEtal18-manual.egg').write_bytes(b'changed')
+    assert any('ZimaEtal18-manual.egg: sha256' in line
+               for line in build_hf_dataset.verify(str(out2), str(manifest)))
