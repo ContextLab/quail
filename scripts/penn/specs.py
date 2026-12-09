@@ -1,4 +1,8 @@
-"""One entry per egg: which archive and experiment it comes from and the
+"""One entry per egg, named <cdl.bib citation key>[-<label>] (the key of the
+paper the data come from in the Context Lab bibliography, cdl.bib, plus a short
+lower-case label when one paper has several datasets).
+
+One entry per egg: which archive and experiment it comes from and the
 function that reads it.  Also the experiments that are deliberately not
 converted, with the reason."""
 import matstruct
@@ -8,62 +12,62 @@ import textblock
 
 # name -> (archive, experiment, family, loader, repeat codes of the raw data)
 EGGS = {
-    'healey2016_young': ('HealKaha15', 'PEERS younger adults (PEERS_younger_adults.mat)',
+    'HealKaha16-young': ('HealKaha15', 'PEERS younger adults (PEERS_younger_adults.mat)',
                          'matstruct', matstruct.healkaha15_young),
-    'healey2016_older': ('HealKaha15', 'PEERS older adults (PEERS_older_adults.mat)',
+    'HealKaha16-older': ('HealKaha15', 'PEERS older adults (PEERS_older_adults.mat)',
                          'matstruct', matstruct.healkaha15_older),
-    'lohnas2015_ifr': ('LohnEtal15', 'L13 PEERS immediate free recall (L13_data.mat, data_ifr)',
+    'LohnEtal15-ifr': ('LohnEtal15', 'L13 PEERS immediate free recall (L13_data.mat, data_ifr)',
                        'matstruct', matstruct.lohnas_ifr),
-    'lohnas2015_efr': ('LohnEtal15', 'L13 PEERS externalized free recall (L13_data.mat, data_efr)',
+    'LohnEtal15-efr': ('LohnEtal15', 'L13 PEERS externalized free recall (L13_data.mat, data_efr)',
                        'matstruct', matstruct.lohnas_efr),
-    'healey2014a': ('HealEtal14', 'PEERS sessions 1-14 (HealEtal14.mat)',
+    'HealEtal14a': ('HealEtal14', 'PEERS sessions 1-14 (HealEtal14.mat)',
                               'matstruct', matstruct.healetal14),
-    'healey2014b': ('HealKaha14', 'PEERS sessions 1-7 (HealKaha13.mat)',
+    'HealKaha14': ('HealKaha14', 'PEERS sessions 1-7 (HealKaha13.mat)',
                               'matstruct', matstruct.healkaha14),
-    'miller2013': ('MillEtal12a', 'free recall of items delivered in a virtual town',
+    'MillEtal13': ('MillEtal12a', 'free recall of items delivered in a virtual town',
                    'matstruct', matstruct.miller),
-    'polyn2011_fr': ('PolyEtal11', 'free recall of uncategorized and categorized lists (rec_task 1, 2)',
+    'PolyEtal11-fr': ('PolyEtal11', 'free recall of uncategorized and categorized lists (rec_task 1, 2)',
                      'matstruct', matstruct.polyn2011_fr),
-    'polyn2011_cued': ('PolyEtal11', 'recall by category of categorized lists (rec_task 3)',
+    'PolyEtal11-cued': ('PolyEtal11', 'recall by category of categorized lists (rec_task 3)',
                        'matstruct', matstruct.polyn2011_cued),
-    'polyn2009a': ('PolyEtal09', 'free recall with size/animacy encoding tasks (data.full)',
+    'PolyEtal09b': ('PolyEtal09', 'free recall with size/animacy encoding tasks (data.full)',
                    'matstruct', matstruct.polyn2009a),
-    'polyn2009b': ('PolyEtalTulv', 'free recall with encoding tasks (esw_data.mat, data.full)',
+    'PolyEtal09a': ('PolyEtalTulv', 'free recall with encoding tasks (esw_data.mat, data.full)',
                    'matstruct', matstruct.polyn2009b),
-    'klein2005': ('KleiEtal05', 'multi-trial free recall (FR-V, FR-C) and serial recall (SR)',
+    'KleiEtal05': ('KleiEtal05', 'multi-trial free recall (FR-V, FR-C) and serial recall (SR)',
                   'matstruct', matstruct.klein),
-    'howard1999_exp1_immediate': ('HowaKaha99', 'Exp. 1, immediate free recall (Immed.dat)',
+    'HowaKaha99-exp1-immediate': ('HowaKaha99', 'Exp. 1, immediate free recall (Immed.dat)',
                                   'textblock', textblock.howard1999_exp1_immediate),
-    'howard1999_exp1_delayed': ('HowaKaha99', 'Exp. 1, delayed free recall (Delay.dat)',
+    'HowaKaha99-exp1-delayed': ('HowaKaha99', 'Exp. 1, delayed free recall (Delay.dat)',
                                 'textblock', textblock.howard1999_exp1_delayed),
-    'howard1999_exp2': ('HowaKaha99', 'Exp. 2, continuous-distractor free recall, 4 IPIs (Ltr0-3.dat)',
+    'HowaKaha99-exp2': ('HowaKaha99', 'Exp. 2, continuous-distractor free recall, 4 IPIs (Ltr0-3.dat)',
                         'textblock', textblock.howard1999_exp2),
-    'kahana2002_exp1_young': ('KahaEtal02', 'Exp. 1, immediate free recall, young adults',
+    'KahaEtal02-exp1-young': ('KahaEtal02', 'Exp. 1, immediate free recall, young adults',
                               'textblock', textblock.kahana2002_exp1_young),
-    'kahana2002_exp1_older': ('KahaEtal02', 'Exp. 1, immediate free recall, older adults',
+    'KahaEtal02-exp1-older': ('KahaEtal02', 'Exp. 1, immediate free recall, older adults',
                               'textblock', textblock.kahana2002_exp1_older),
-    'kahana2002_exp2_young': ('KahaEtal02', 'Exp. 2, delayed free recall, young adults',
+    'KahaEtal02-exp2-young': ('KahaEtal02', 'Exp. 2, delayed free recall, young adults',
                               'textblock', textblock.kahana2002_exp2_young),
-    'kahana2002_exp2_older': ('KahaEtal02', 'Exp. 2, delayed free recall, older adults',
+    'KahaEtal02-exp2-older': ('KahaEtal02', 'Exp. 2, delayed free recall, older adults',
                               'textblock', textblock.kahana2002_exp2_older),
-    'howard2007': ('HowaEtal07', 'free recall of lists with a repeated word (DAJM.dat)',
+    'HowaEtal07a': ('HowaEtal07', 'free recall of lists with a repeated word (DAJM.dat)',
                    'textblock', textblock.howard2007),
-    'zaromb2006_exp1': ('ZaroEtal06', 'Exp. 1 (exp1.dat)', 'textblock', textblock.zaromb2006_exp1),
-    'zaromb2006_exp2_young': ('ZaroEtal06', 'Exp. 2, young adults (exp2_young.dat)',
+    'ZaroEtal06-exp1': ('ZaroEtal06', 'Exp. 1 (exp1.dat)', 'textblock', textblock.zaromb2006_exp1),
+    'ZaroEtal06-exp2-young': ('ZaroEtal06', 'Exp. 2, young adults (exp2_young.dat)',
                               'textblock', textblock.zaromb2006_exp2_young),
-    'zaromb2006_exp2_older': ('ZaroEtal06', 'Exp. 2, older adults (exp2_older.dat)',
+    'ZaroEtal06-exp2-older': ('ZaroEtal06', 'Exp. 2, older adults (exp2_older.dat)',
                               'textblock', textblock.zaromb2006_exp2_older),
-    'zaromb2006_exp3': ('ZaroEtal06', 'Exp. 3 (exp3.dat)', 'textblock', textblock.zaromb2006_exp3),
-    'golomb2008_young': ('GoloEtal08', 'free and serial recall, young adults',
+    'ZaroEtal06-exp3': ('ZaroEtal06', 'Exp. 3 (exp3.dat)', 'textblock', textblock.zaromb2006_exp3),
+    'GoloEtal08-young': ('GoloEtal08', 'free and serial recall, young adults',
                          'slfiles', slfiles.golomb2008_young),
-    'golomb2008_older': ('GoloEtal08', 'free and serial recall, older adults',
+    'GoloEtal08-older': ('GoloEtal08', 'free and serial recall, older adults',
                          'slfiles', slfiles.golomb2008_older),
-    'lohnas2014_peers': ('LohnKaha14b', 'PEERS sessions 9-16, recall sequences (data_peers)',
+    'LohnKaha14': ('LohnKaha14b', 'PEERS sessions 9-16, recall sequences (data_peers)',
                          'matstruct', positions.lohnas2014_peers),
 }
 for _label in positions.MURDOCK_LABELS:
     _ll, _pr = _label.split('_')[1], _label.split('_')[3]
-    EGGS['murdock1962_ll%s_pr%s' % (_ll, _pr)] = (
+    EGGS['Murd62a-ll%spr%s' % (_ll, _pr)] = (
         'LohnKaha14b', 'Murdock (1962), list length %s, presentation-rate label %s (data_for_crp, %s)'
         % (_ll, _pr, _label), 'matstruct', positions.murdock_loader(_label))
 

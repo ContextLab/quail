@@ -10,6 +10,7 @@ folder of a dataset is missing.
 """
 import math
 import os
+import re
 import sys
 import warnings
 
@@ -360,7 +361,7 @@ def test_howard2007_lists_with_a_repeated_word_validate():
         pytest.skip('QUAIL_PENN_RAW is not set or has no folder HowaEtal07')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        egg, trials, repeat_codes = convert_all.convert('howard2007', RAW)
+        egg, trials, repeat_codes = convert_all.convert('HowaEtal07a', RAW)
         result = common.validate(egg, trials, repeat_codes)
     coded = sum(len(p) - len(set(p)) for p in ([x for x in t['raw'] if x > 0] for t in trials))
     assert (result['n_subjects'], result['n_trials']) == (293, 14017)
@@ -378,7 +379,8 @@ def test_save_and_reload(tmp_path):
 def test_every_egg_names_a_catalogd_archive():
     assert len(specs.EGGS) == len(set(specs.EGGS))
     for name, (archive, experiment, family, loader) in specs.EGGS.items():
-        assert name == name.lower()
+        # <cdl.bib key>[-<lower-case label>], e.g. HowaKaha99-exp1-immediate
+        assert re.fullmatch(r'[A-Z][a-z]{3}([A-Z][a-z]{3}|Etal)?\d{2}[a-z]?(-[a-z0-9]+)*', name), name
         assert archive in ARCHIVES and family in specs.REPEAT_CODES and callable(loader)
         src = ARCHIVES[archive]
         assert len(src['sha256']) == 64 and src['source_url'].startswith('http://web.archive.org/')
@@ -393,19 +395,19 @@ def test_every_egg_names_a_catalogd_archive():
 # intrusions, repeats (None where the catalog gives no number), recall times
 EXPECTED = {
     # .mat struct family
-    'polyn2009a': dict(subjects=45, max_lists=34, trials=1394, ll=24, intrusions=638, repeats=479, times=True),
-    'polyn2009b': dict(subjects=24, max_lists=12, trials=288, ll=12, intrusions=70, repeats=31, times=True),
-    'miller2013': dict(subjects=14, max_lists=29, trials=382, ll=16, intrusions=213, repeats=130, times=True),
-    'healey2016_older': dict(subjects=38, max_lists=24, trials=912, ll=16, intrusions=827, repeats=657, times=True),
+    'PolyEtal09b': dict(subjects=45, max_lists=34, trials=1394, ll=24, intrusions=638, repeats=479, times=True),
+    'PolyEtal09a': dict(subjects=24, max_lists=12, trials=288, ll=12, intrusions=70, repeats=31, times=True),
+    'MillEtal13': dict(subjects=14, max_lists=29, trials=382, ll=16, intrusions=213, repeats=130, times=True),
+    'HealKaha16-older': dict(subjects=38, max_lists=24, trials=912, ll=16, intrusions=827, repeats=657, times=True),
     # 5-line text blocks
-    'howard1999_exp1_delayed': dict(subjects=62, max_lists=16, trials=664, ll=12, intrusions=None, repeats=None, times=True),
-    'kahana2002_exp2_young': dict(subjects=25, max_lists=23, trials=575, ll=10, intrusions=None, repeats=None, times=True),
+    'HowaKaha99-exp1-delayed': dict(subjects=62, max_lists=16, trials=664, ll=12, intrusions=None, repeats=None, times=True),
+    'KahaEtal02-exp2-young': dict(subjects=25, max_lists=23, trials=575, ll=10, intrusions=None, repeats=None, times=True),
     # 7-line text blocks
-    'zaromb2006_exp2_older': dict(subjects=42, max_lists=14, trials=588, ll=20, intrusions=None, repeats=None, times=True),
+    'ZaroEtal06-exp2-older': dict(subjects=42, max_lists=14, trials=588, ll=20, intrusions=None, repeats=None, times=True),
     # .sl column files
-    'golomb2008_young': dict(subjects=36, max_lists=80, trials=2880, ll=10, intrusions=1799, repeats=None, times=True),
+    'GoloEtal08-young': dict(subjects=36, max_lists=80, trials=2880, ll=10, intrusions=1799, repeats=None, times=True),
     # positions only (Murdock 1962)
-    'murdock1962_ll20_pr1': dict(subjects=15, max_lists=80, trials=1200, ll=20, intrusions=926, repeats=None, times=False),
+    'Murd62a-ll20pr1': dict(subjects=15, max_lists=80, trials=1200, ll=20, intrusions=926, repeats=None, times=False),
 }
 
 

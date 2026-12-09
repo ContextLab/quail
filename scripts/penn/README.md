@@ -25,7 +25,7 @@ read the files (`scipy.io.loadmat` for `.mat`, which are all MATLAB v5, and plai
 ## Running
 
     python scripts/penn/convert_all.py --raw <raw> --out <dir>            # everything (about 3 min)
-    python scripts/penn/convert_all.py --raw <raw> --out <dir> --only polyn2009a miller2013
+    python scripts/penn/convert_all.py --raw <raw> --out <dir> --only PolyEtal09b MillEtal13
     python scripts/penn/plot_checks.py --eggs <dir> --out check.png [--only NAME ...] [--by KEY]
 
 `convert_all.py` writes `<dir>/<name>.egg` and `<dir>/eggs.json` (egg name -> archive, experiment,
@@ -63,7 +63,8 @@ real files; the end-to-end tests need the data:
 ## What an egg holds
 
 - One egg per experiment (or per group/condition file where those are between-subject), named
-  `<first author><year>[_label]`.
+  `<cdl.bib key>[-<label>]`: the citation key of the source paper in the Context Lab
+  bibliography (cdl.bib), plus a short lower-case label when one paper has several datasets.
 - `pres`: `{'item': ..., 'temporal': 0-based serial position, ...features}`. Items are words where
   the archive has them, otherwise item codes as strings, otherwise (positions-only data) the
   serial position `'1'..'N'`; `meta['items']` says which (`words`, `codes`, `positions`).
@@ -89,66 +90,35 @@ real files; the end-to-end tests need the data:
                 for lists in egg.meta['lists']]
       egg.analyze('spc', listgroup=groups)
 
-- Some eggs mix kinds of lists that should not be averaged together: `klein2005` (two free-recall
-  conditions and serial recall, 5 study-test attempts per list), `golomb2008_*` (free and serial
-  recall, practice lists included), `howard1999_exp2` (4 distractor conditions), `howard2007`
-  (lists with a twice-presented word), `polyn2009a` (practice lists included, flagged in
-  `meta['lists']`), `lohnas2015_efr` (rejected responses are in the recall sequence, flagged by
+- Some eggs mix kinds of lists that should not be averaged together: `KleiEtal05` (two free-recall
+  conditions and serial recall, 5 study-test attempts per list), `GoloEtal08-*` (free and serial
+  recall, practice lists included), `HowaKaha99-exp2` (4 distractor conditions), `HowaEtal07a`
+  (lists with a twice-presented word), `PolyEtal09b` (practice lists included, flagged in
+  `meta['lists']`), `LohnEtal15-efr` (rejected responses are in the recall sequence, flagged by
   `rejected`).
 
 ## Eggs
 
 |egg|archive|experiment|
 |-|-|-|
-|`healey2016_young`, `healey2016_older`|HealKaha15|PEERS younger / older adults|
-|`lohnas2015_ifr`, `lohnas2015_efr`|LohnEtal15|PEERS immediate / externalized free recall (L13)|
-|`healey2014a`|HealEtal14|PEERS sessions 1-14|
-|`healey2014b`|HealKaha14|PEERS sessions 1-7|
-|`miller2013`|MillEtal12a|items delivered in a virtual town|
-|`polyn2011_fr`, `polyn2011_cued`|PolyEtal11|categorized lists: free recall / recall by category|
-|`polyn2009a`|PolyEtal09|size/animacy encoding tasks|
-|`polyn2009b`|PolyEtalTulv|encoding tasks (undocumented file)|
-|`klein2005`|KleiEtal05|multi-trial free recall and serial recall|
-|`howard1999_exp1_immediate`, `howard1999_exp1_delayed`, `howard1999_exp2`|HowaKaha99|immediate, delayed, continuous-distractor free recall|
-|`kahana2002_exp1_young`, `_exp1_older`, `_exp2_young`, `_exp2_older`|KahaEtal02|immediate (Exp. 1) and delayed (Exp. 2) free recall|
-|`howard2007`|HowaEtal07|lists with a repeated word|
-|`zaromb2006_exp1`, `_exp2_young`, `_exp2_older`, `_exp3`|ZaroEtal06|items repeated across lists|
-|`golomb2008_young`, `golomb2008_older`|GoloEtal08|free and serial recall|
-|`lohnas2014_peers`|LohnKaha14b|PEERS sessions 9-16, positions only|
-|`murdock1962_ll10_pr2`, `_ll15_pr2`, `_ll20_pr2`, `_ll20_pr1`, `_ll30_pr1`, `_ll40_pr1`|LohnKaha14b|the six conditions of Murdock (1962), positions only|
+|`HealKaha16-young`, `HealKaha16-older`|HealKaha15|PEERS younger / older adults|
+|`LohnEtal15-ifr`, `LohnEtal15-efr`|LohnEtal15|PEERS immediate / externalized free recall (L13)|
+|`HealEtal14a`|HealEtal14|PEERS sessions 1-14|
+|`HealKaha14`|HealKaha14|PEERS sessions 1-7|
+|`MillEtal13`|MillEtal12a|items delivered in a virtual town|
+|`PolyEtal11-fr`, `PolyEtal11-cued`|PolyEtal11|categorized lists: free recall / recall by category|
+|`PolyEtal09b`|PolyEtal09|size/animacy encoding tasks (Psychological Review CMR paper)|
+|`PolyEtal09a`|PolyEtalTulv|encoding tasks (Neuropsychologia paper; undocumented file)|
+|`KleiEtal05`|KleiEtal05|multi-trial free recall and serial recall|
+|`HowaKaha99-exp1-immediate`, `HowaKaha99-exp1-delayed`, `HowaKaha99-exp2`|HowaKaha99|immediate, delayed, continuous-distractor free recall|
+|`KahaEtal02-exp1-young`, `-exp1-older`, `-exp2-young`, `-exp2-older`|KahaEtal02|immediate (Exp. 1) and delayed (Exp. 2) free recall|
+|`HowaEtal07a`|HowaEtal07|lists with a repeated word|
+|`ZaroEtal06-exp1`, `-exp2-young`, `-exp2-older`, `-exp3`|ZaroEtal06|items repeated across lists|
+|`GoloEtal08-young`, `GoloEtal08-older`|GoloEtal08|free and serial recall|
+|`LohnKaha14`|LohnKaha14b|PEERS sessions 9-16, positions only|
+|`Murd62a-ll10pr2`, `-ll15pr2`, `-ll20pr2`, `-ll20pr1`, `-ll30pr1`, `-ll40pr1`|LohnKaha14b|the six conditions of Murdock (1962), positions only|
 
-The citation of each egg is `meta['citation']` (= `archives.py`).
-
-## Not converted
-
-`specs.SKIPPED` gives the reason for each. In short:
-
-- HealKaha15 `KahaEtal02_*.mat`, LohnEtal15 `K02_data.mat`: struct copies of Kahana et al. (2002)
-  Exp. 1, converted from the original text files instead.
-- LohnEtal15 `J08_data.mat` (list-before-last; undocumented codes), `L67_data.mat` (no recall
-  sequences).
-- LohnKaha14b: the non-Murdock compilations of `data_for_crp` and `data_for_crl`.
-- KahaHowa05: no README, and the meaning of the response codes in the spaced-presentation files
-  could not be established from the data.
-- KahaEtal10: serial learning to criterion with spin lists.
-- GoloEtal08 older subject 267: the presented lists are missing.
-- PEERS raw logs, KahaEtal05, KahaJaco00: see below.
-
-What the three remaining archives would need:
-
-- PEERS (`PEERS.data.tgz`, 120,119 files): a parser for `session.log` (FR_PRES rows give list,
-  word, item number and task; DISTRACTOR and REC_START rows give the conditions) and for the
-  per-list `N.par` recall files (ms, item number, word). Prior-list intrusions and repeats are not
-  marked and must be derived by comparing with the presented lists; `VV` vocalization rows have
-  to be handled; the mapping of DISTRACTOR rows to distractor durations is undocumented; 1,161
-  session folders have no log; externalized-recall rejections (sessions 14-19) come from REJECT
-  events. The struct archives above already hold cleaned subsets of the same sessions, which
-  would serve as a check.
-- KahaEtal05: no format description. Per list there are `lst/*.list` (words), `S-L.info`
-  (presentation), `par/S-L.par` (time and item code per response, `-5 SPACEBAR` rows for
-  rejections) and `.intru` files. Still unknown: how intrusions appear in the `.par` files, what
-  the `.bak`/`.excl` files are, and which subject numbers are young or older adults.
-- KahaJaco00: serial learning of consonant lists to criterion, typed recall; one block per list
-  with a variable number of recall attempts (two lines each: positions typed, key-press times)
-  plus a backward test. An egg has one recall per list, so every attempt would be its own list
-  with the same items; how a letter that was not on the list is coded is not documented.
+The archive column is the archive's folder name on the Penn page, which is not always the cdl.bib
+key. The citation of each egg is `meta['citation']` (= `archives.py`, as the archive page gives
+it); `scripts/build_hf_dataset.py` writes the cdl.bib-verified citations into the index of the
+hosted copy (Hugging Face `contextlab/data`, `behavioral/`).

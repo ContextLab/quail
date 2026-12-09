@@ -1,0 +1,348 @@
+"""Assembles a local copy of the Hugging Face dataset repository ``contextlab/data``.
+
+    python scripts/build_hf_dataset.py --penn <eggs dir> --sources <sources.json> --out <dir>
+        [--quail-eggs cmr murd62] [--only NAME ...] [--commit HASH]
+
+<eggs dir> is the output folder of ``scripts/penn/convert_all.py`` (``<name>.egg`` and
+``eggs.json``).  <sources.json> holds the bibliographic data of every citation key, taken
+from cdl.bib and checked against Crossref (fields ``apa``, ``doi``, ``crossref_ok``).
+The output folder is laid out as the repository:
+
+    README.md            dataset card
+    index.md, index.json one entry per dataset
+    behavioral/<name>.egg
+    eeg/                 (not created: there are no EEG datasets yet)
+
+Nothing is uploaded.  Every egg is loaded with ``quail.load_egg`` and its sha256 is
+recorded in the index.
+"""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import warnings
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+QUAIL_ROOT = os.path.dirname(HERE)
+sys.path.insert(0, QUAIL_ROOT)
+
+import quail  # noqa: E402
+
+REPOSITORY = 'contextlab/data'
+QUAIL_URL = 'https://github.com/ContextLab/quail'
+ARCHIVE_PAGE = 'https://memory.psych.upenn.edu/Data_Archive'
+ARCHIVE_PAGE_WAYBACK = ('http://web.archive.org/web/20261017171524/'
+                        'https://memory.psych.upenn.edu/Data_Archive')
+FLAG = 'NEEDS MAINTAINER WORDING'
+
+# What each experiment is (factual; the numbers are computed from the eggs).
+EXPERIMENT = {
+    'HealKaha16-young': 'PEERS, younger adults: free recall of word lists.',
+    'HealKaha16-older': 'PEERS, older adults: free recall of word lists.',
+    'LohnEtal15-ifr': 'PEERS, immediate free recall.',
+    'LohnEtal15-efr': 'PEERS, externalized free recall; rejected responses are kept in the recall '
+                      'sequence and flagged.',
+    'HealEtal14a': 'PEERS sessions 1-14: free recall of word lists.',
+    'HealKaha14': 'PEERS sessions 1-7: free recall of word lists.',
+    'MillEtal13': 'Free recall of items delivered in a virtual town.',
+    'PolyEtal11-fr': 'Free recall of uncategorized and categorized lists.',
+    'PolyEtal11-cued': 'Recall by category of categorized lists.',
+    'PolyEtal09b': 'Free recall of lists studied with size or animacy encoding tasks; practice '
+                   'lists are included and flagged.',
+    'PolyEtal09a': 'Free recall with encoding tasks (the source file is undocumented).',
+    'KleiEtal05': 'Multi-trial free recall (two conditions) and serial recall, 5 study-test '
+                  'attempts per list.',
+    'HowaKaha99-exp1-immediate': 'Experiment 1, immediate free recall.',
+    'HowaKaha99-exp1-delayed': 'Experiment 1, delayed free recall.',
+    'HowaKaha99-exp2': 'Experiment 2, continuous-distractor free recall with 4 distractor conditions.',
+    'KahaEtal02-exp1-young': 'Experiment 1, immediate free recall, young adults.',
+    'KahaEtal02-exp1-older': 'Experiment 1, immediate free recall, older adults.',
+    'KahaEtal02-exp2-young': 'Experiment 2, delayed free recall, young adults.',
+    'KahaEtal02-exp2-older': 'Experiment 2, delayed free recall, older adults.',
+    'HowaEtal07a': 'Free recall of lists that contain a twice-presented word.',
+    'ZaroEtal06-exp1': 'Experiment 1: free recall of lists with items repeated across lists.',
+    'ZaroEtal06-exp2-young': 'Experiment 2, young adults: free recall of lists with items repeated '
+                             'across lists.',
+    'ZaroEtal06-exp2-older': 'Experiment 2, older adults: free recall of lists with items repeated '
+                             'across lists.',
+    'ZaroEtal06-exp3': 'Experiment 3: free recall of lists with items repeated across lists.',
+    'GoloEtal08-young': 'Free and serial recall, young adults; practice lists included.',
+    'GoloEtal08-older': 'Free and serial recall, older adults; practice lists included.',
+    'LohnKaha14': 'PEERS sessions 9-16, recall sequences only.',
+}
+for _ll, _pr in [(10, 2), (15, 2), (20, 2), (20, 1), (30, 1), (40, 1)]:
+    EXPERIMENT['Murd62a-ll%dpr%d' % (_ll, _pr)] = (
+        'Free recall, list length %d, presentation-rate label %d (source label Murd62LL_%d_PR_%d), '
+        'recall sequences only, as compiled in the archive of Lohnas & Kahana (2014).'
+        % (_ll, _pr, _ll, _pr))
+
+# Eggs that come with quail (quail/data) and are hosted because quail no longer ships them
+# under their old example names.
+# file name in quail/data -> (dataset name, cdl.bib key, items, list length text or None, description)
+QUAIL_EGGS = {
+    'murd62': ('Murd62a-all', 'Murd62a', 'positions', '10-40 (lists padded to 40)',
+               "The six conditions of Murdock (1962) in one egg (list length 10, 15, 20, 30 or 40; 1 or "
+               "2 seconds per item; feature Condition, e.g. LL10-2s), formerly "
+               "quail.load_example_data('murd62'). Items are serial positions stored as numbers (the "
+               "words are not part of the data); recalls are correct recalls only (repeats kept, no "
+               "intrusions). It is not the same file as the Murd62a-ll* datasets: it has 80 lists for "
+               "every subject of LL15-2s (the Penn compilation has 79 for one subject), and the correct recalls of 23 "
+               "lists (LL30-1s, LL40-1s) differ (in the lists inspected, this egg has a serial position "
+               "where the Penn compilation has an intrusion). "
+               "Where this egg came from is not recorded in quail."),
+    'cmr': ('PolyEtal09b-quail', 'PolyEtal09b', 'words', None,
+            "The same 1394 lists as PolyEtal09b (same subjects, presented words and order), as "
+            "shipped with quail before 0.3.0 (quail.load_example_data('cmr')), reduced to the first "
+            "correct recall of each word: no intrusions, no repeats, no recall times. Features: Task, "
+            "Wordpool index, Condition (Control size, Control animacy, Shift)."),
+}
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def git_commit():
+    """(commit, dirty) of the quail checkout, or (None, None) when git is unavailable."""
+    try:
+        commit = subprocess.run(['git', '-C', QUAIL_ROOT, 'rev-parse', 'HEAD'], capture_output=True,
+                                text=True, check=True).stdout.strip()
+        dirty = subprocess.run(['git', '-C', QUAIL_ROOT, 'status', '--porcelain', '--',
+                                'scripts/penn', 'scripts/build_hf_dataset.py'],
+                               capture_output=True, text=True, check=True).stdout.strip()
+        return commit, bool(dirty)
+    except (OSError, subprocess.CalledProcessError):
+        return None, None
+
+
+def lists_phrase(n_lists):
+    lo, hi = min(n_lists), max(n_lists)
+    per = '%d' % lo if lo == hi else '%d-%d' % (lo, hi)
+    return '%s lists per subject (%d lists in all)' % (per, sum(n_lists))
+
+
+def egg_numbers(egg):
+    """Subjects, lists per subject (non-empty lists), list length, recall times, from the egg."""
+    n_lists = []
+    for s in range(egg.n_subjects):
+        pres = egg.pres.loc[s]
+        n_lists.append(int(sum(any(isinstance(c, dict) and c.get('item') is not None
+                                   and c.get('item') == c.get('item') for c in row)
+                               for row in pres.values)))
+    return dict(n_subjects=int(egg.n_subjects), n_lists=n_lists, list_length=int(egg.list_length),
+                recall_times=egg.get_rec_onsets() is not None)
+
+
+def citation(sources, key):
+    src = sources[key]
+    if not src.get('found') or not src.get('crossref_ok'):
+        raise ValueError('%s: not verified in sources.json (found=%s, crossref_ok=%s)'
+                         % (key, src.get('found'), src.get('crossref_ok')))
+    return src['apa'], src['doi']
+
+
+def build(penn, sources_path, out, only=None, quail_eggs=('cmr', 'murd62'), commit=None,
+          quail_egg_specs=None):
+    """Builds the folder `out`.  penn: output folder of convert_all.py (or None for no Penn
+    eggs); quail_eggs: file names in quail/data to host, described by quail_egg_specs
+    (default QUAIL_EGGS).  Returns the index."""
+    specs = QUAIL_EGGS if quail_egg_specs is None else quail_egg_specs
+    warnings.simplefilter('ignore')
+    sources = json.load(open(sources_path))
+    table = json.load(open(os.path.join(penn, 'eggs.json'))) if penn else {}
+    if commit is None:
+        commit, dirty = git_commit()
+    else:
+        dirty = False
+    if os.path.exists(out):
+        shutil.rmtree(out)
+    os.makedirs(os.path.join(out, 'behavioral'))
+    entries = {}
+
+    names = [n for n in table if only is None or n in only]
+    for name in names:
+        src_path = os.path.join(penn, name + '.egg')
+        egg = quail.load_egg(src_path)
+        meta = egg.meta
+        assert meta['name'] == name, (meta['name'], name)
+        key = name.split('-')[0]
+        apa, doi = citation(sources, key)
+        nums = egg_numbers(egg)
+        desc = '%s %d subjects, %s, list length %d; items stored as %s; recall times: %s.' % (
+            EXPERIMENT[name], nums['n_subjects'], lists_phrase(nums['n_lists']),
+            nums['list_length'], meta['items'], 'yes' if nums['recall_times'] else 'no')
+        entries[name] = dict(
+            citation_key=key, doi=doi, citation=apa, description=desc,
+            n_subjects=nums['n_subjects'], n_lists=sum(nums['n_lists']),
+            list_length=nums['list_length'], items=meta['items'],
+            recall_times=nums['recall_times'],
+            source=dict(kind='Penn Computational Memory Lab data archive',
+                        archive=meta['archive'], experiment=meta['experiment'],
+                        url=meta['source_url'], wayback_timestamp=meta['wayback_timestamp'],
+                        archive_sha256=meta['sha256'],
+                        citation_on_archive_page=meta['citation']),
+            conversion=dict(script='scripts/penn/convert_all.py', quail_commit=commit,
+                            uncommitted_changes=dirty,
+                            converter_version=meta.get('converter_version')),
+            _path=src_path)
+
+    for old in quail_eggs:
+        if only is not None and specs[old][0] not in only:
+            continue
+        new, key, items, ll_text, text = specs[old]
+        src_path = os.path.join(QUAIL_ROOT, 'quail', 'data', old + '.egg')
+        egg = quail.load_egg(src_path)
+        apa, doi = citation(sources, key)
+        nums = egg_numbers(egg)
+        desc = '%s %d subjects, %s, list length %s; recall times: %s.' % (
+            text, nums['n_subjects'], lists_phrase(nums['n_lists']),
+            ll_text or nums['list_length'],
+            'yes' if nums['recall_times'] else 'no')
+        entries[new] = dict(
+            citation_key=key, doi=doi, citation=apa, description=desc,
+            n_subjects=nums['n_subjects'], n_lists=sum(nums['n_lists']),
+            list_length=nums['list_length'], items=items,
+            recall_times=nums['recall_times'],
+            source=dict(kind='quail repository', url='%s/blob/%s/quail/data/%s.egg'
+                        % (QUAIL_URL, commit or 'master', old), former_name=old),
+            conversion=dict(script=None, quail_commit=commit, uncommitted_changes=dirty),
+            _path=src_path)
+
+    for name, e in entries.items():
+        dest = os.path.join(out, 'behavioral', name + '.egg')
+        shutil.copyfile(e.pop('_path'), dest)
+        quail.load_egg(dest)  # must load
+        e['folder'] = 'behavioral'
+        e['file'] = 'behavioral/%s.egg' % name
+        e['sha256'] = sha256(dest)
+        e['size'] = os.path.getsize(dest)
+
+    index = dict(repository=REPOSITORY, built=datetime.date.today().isoformat(),
+                 quail_commit=commit, datasets=dict(sorted(entries.items())))
+    with open(os.path.join(out, 'index.json'), 'w') as f:
+        json.dump(index, f, indent=1, ensure_ascii=False)
+    with open(os.path.join(out, 'index.md'), 'w') as f:
+        f.write(index_md(index))
+    with open(os.path.join(out, 'README.md'), 'w') as f:
+        f.write(card(index))
+    return index
+
+
+def index_md(index):
+    lines = ['# Index of datasets', '',
+             'One entry per file. `index.json` holds the same information in machine-readable form. '
+             'Dataset names are citation keys of the Context Lab bibliography (cdl.bib), plus a '
+             'short label when one paper has several datasets; citations were checked against '
+             'Crossref.', '']
+    for name, e in index['datasets'].items():
+        src = e['source']
+        lines += ['## %s' % name, '',
+                  '- File: `%s` (%s bytes, sha256 `%s`)' % (e['file'], format(e['size'], ','), e['sha256']),
+                  '- DOI: https://doi.org/%s' % e['doi'],
+                  '- Citation: %s' % e['citation'],
+                  '- Description: %s' % e['description']]
+        if src['kind'] == 'quail repository':
+            lines.append("- Source: the quail repository (`quail/data/%s.egg`, formerly "
+                         "`quail.load_example_data('%s')`)" % (src['former_name'], src['former_name']))
+        else:
+            lines.append('- Source: Penn data archive, folder `%s`, %s; Wayback Machine copy %s '
+                         '(timestamp %s)' % (src['archive'], src['experiment'], src['url'],
+                                             src['wayback_timestamp']))
+            lines.append('- Conversion: `%s`, quail commit `%s`%s' % (
+                e['conversion']['script'], e['conversion']['quail_commit'],
+                ' (with uncommitted changes)' if e['conversion']['uncommitted_changes'] else ''))
+        lines.append('')
+    return '\n'.join(lines)
+
+
+def card(index):
+    ds = index['datasets']
+    total = sum(e['size'] for e in ds.values())
+    n = len(ds)
+    size_cat = 'n<1K'
+    return '''---
+pretty_name: Context Lab data
+tags:
+- psychology
+- memory
+- free-recall
+- behavioral
+- quail
+size_categories:
+- {size_cat}
+---
+
+# Context Lab data
+
+Behavioral data from free-recall experiments, stored as quail eggs (`.egg` files, read with the
+Python package [quail]({quail})). This repository holds {n} datasets ({mb:.0f} MB).
+
+## Layout
+
+- `behavioral/<name>.egg`: one file per dataset, behavioral (non-EEG) experiments.
+- `eeg/`: for EEG experiments. There are no EEG datasets yet.
+- `index.md`, `index.json`: for every dataset, the file, its size and sha256, the DOI, the full
+  citation, a short description of the data and where they come from.
+
+Dataset names are citation keys of the Context Lab bibliography (cdl.bib), with a short
+lower-case label when one paper has several datasets (e.g. `HowaKaha99-exp1-immediate`).
+
+## Loading
+
+```python
+import quail
+quail.datasets.list_datasets()
+egg = quail.datasets.load_dataset('PolyEtal09b')
+```
+
+`load_dataset` downloads the file once, checks its sha256 against `index.json` and caches it
+(`QUAIL_DATA_DIR`, otherwise `~/.cache/quail`). A file can also be downloaded directly and read
+with `quail.load_egg(path)`.
+
+Each egg has presented items (`egg.pres`), recalled items (`egg.rec`), recall times where the
+source has them (`egg.get_rec_onsets()`), and `egg.meta`. The eggs converted from the Penn
+archive describe their source and conversion in `egg.meta` (read `conversion_notes`).
+
+## Sources
+
+Most datasets were converted from the behavioral data archive of the Computational Memory Lab,
+compiled by Michael Kahana ({page}; archived copy: {wayback}). The archive files were downloaded
+from Wayback Machine copies; `index.md` gives the URL and timestamp of each, and the conversion
+code is `scripts/penn/` in the quail repository. Two datasets (`Murd62a-all`, `PolyEtal09b-quail`)
+were shipped with quail as example data. {flag}: acknowledgement of Michael Kahana and the
+Computational Memory Lab beyond naming the source.
+
+When using a dataset, cite the paper given for it in `index.md`. ({flag}: request to cite.)
+
+{flag}: statement on terms of use (the card has no license field).
+'''.format(size_cat=size_cat, quail=QUAIL_URL, n=n, mb=total / 1e6, page=ARCHIVE_PAGE,
+           wayback=ARCHIVE_PAGE_WAYBACK, flag=FLAG)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--penn', required=True, help='output folder of scripts/penn/convert_all.py')
+    ap.add_argument('--sources', required=True, help='sources.json (cdl.bib, checked with Crossref)')
+    ap.add_argument('--out', required=True, help='folder to build (deleted first if it exists)')
+    ap.add_argument('--only', nargs='*', help='dataset names to include (default: all)')
+    ap.add_argument('--quail-eggs', nargs='*', default=['cmr', 'murd62'],
+                    help='eggs of quail/data to host (default: cmr murd62)')
+    ap.add_argument('--commit', help='quail commit to record (default: git rev-parse HEAD)')
+    args = ap.parse_args(argv)
+    index = build(args.penn, args.sources, args.out, only=args.only,
+                  quail_eggs=args.quail_eggs, commit=args.commit)
+    total = sum(e['size'] for e in index['datasets'].values())
+    print('%d datasets, %.1f MB -> %s' % (len(index['datasets']), total / 1e6, args.out))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
