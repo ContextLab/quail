@@ -18,7 +18,15 @@ from ._lazy import lazy_import
 HAS_SQLALCHEMY = importlib.util.find_spec('sqlalchemy') is not None
 
 # datasets bundled with quail (see load_example_data)
-EXAMPLE_DATASETS = ['automatic', 'manual', 'naturalistic', 'cmr', 'murd62', 'frfr']
+EXAMPLE_DATASETS = ['automatic', 'manual', 'naturalistic', 'frfr']
+
+# former example datasets, now hosted (see quail.datasets)
+MOVED_DATASETS = {
+    'cmr': "quail.datasets.load_dataset('PolyEtal09b')",
+    'murd62': ("quail.datasets.load_dataset(name) with name 'Murd62a-ll10pr2', 'Murd62a-ll15pr2', "
+               "'Murd62a-ll20pr2', 'Murd62a-ll20pr1', 'Murd62a-ll30pr1' or 'Murd62a-ll40pr1' "
+               "(one dataset per condition)"),
+}
 
 # first bytes of an HDF5 file, the format of eggs saved by quail 0.2.x
 _HDF5_SIGNATURE = b'\x89HDF\r\n\x1a\n'
@@ -32,9 +40,9 @@ def load(filepath, update=True):
     filepath : str
         Location of an egg ('.egg') or fried egg ('.fegg') file, with or
         without the file extension, or the name of a dataset bundled with
-        quail: 'automatic' (or 'example'), 'manual', 'naturalistic', 'cmr',
-        'murd62' or 'frfr' (see quail.load_example_data for a description of
-        each).
+        quail: 'automatic' (or 'example'), 'manual', 'naturalistic' or 'frfr'
+        (see quail.load_example_data for a description of each; more datasets
+        are in quail.datasets).
 
     update : bool
         If true, updates egg to latest format
@@ -50,7 +58,7 @@ def load(filepath, update=True):
 
     if filepath == 'example':
         return load_example_data('automatic')
-    elif filepath in EXAMPLE_DATASETS:
+    elif filepath in EXAMPLE_DATASETS or filepath in MOVED_DATASETS:
         return load_example_data(filepath)
     elif filepath.endswith('.egg'):
         return load_egg(filepath, update=update)
@@ -941,24 +949,13 @@ def load_example_data(dataset='automatic'):
     `egg.analyze('spc', match='best', features=['topics'])` reproduces its analyses.
     `egg.meta` holds the reference and the source.
 
-    The cmr example data contains behavioral data from Polyn, Norman & Kahana (2009),
-    "A Context Maintenance and Retrieval Model of Organizational Processes in Free Recall",
-    Psychological Review, Vol. 116 (1), 129-156. The dataset contains 45 subjects who
-    studied lists of 24 words each using a size or an animacy encoding task.
-    There are three kinds of list (the feature 'Condition'): 'Control size' (every
-    word judged for size), 'Control animacy' (every word judged for animacy) and
-    'Shift' (the task changed within the list). The items are words; their features
-    are 'Task' ('Size' or 'Animacy'), 'Wordpool index' (index of the word in the
-    original wordpool), 'Condition' and 'temporal' (serial position, from 0).
-
-    The murd62 example data contains behavioral data from Murdock (1962), "The serial
-    position effect of free recall", Journal of Experimental Psychology, 64(5), 482-488.
-    The dataset contains 7200 trials across 6 experimental conditions varying in list
-    length (10, 15, 20, 30, or 40 items) and presentation rate (1 or 2 seconds per item).
-    Conditions: LL10-2s, LL15-2s, LL20-1s, LL20-2s, LL30-1s, LL40-1s.
-    The items are numbers (the words themselves are not part of the data); their
-    features are 'List length', 'Rate' (seconds per item), 'Condition' (e.g.
-    'LL10-2s') and 'temporal' (serial position, from 0).
+    The former example datasets 'cmr' (Polyn, Norman & Kahana, 2009) and 'murd62'
+    (Murdock, 1962) are no longer bundled. These and more free-recall datasets are hosted
+    at https://huggingface.co/datasets/contextlab/data; load them with
+    `quail.datasets.load_dataset(name)` (all names: `quail.datasets.list_datasets()`).
+    'cmr' is now `quail.datasets.load_dataset('PolyEtal09b')`, and the six conditions of
+    'murd62' are 'Murd62a-ll10pr2', 'Murd62a-ll15pr2', 'Murd62a-ll20pr2',
+    'Murd62a-ll20pr1', 'Murd62a-ll30pr1' and 'Murd62a-ll40pr1'.
 
     The frfr example data is the data of Manning, Whitaker, Fitzpatrick, Lee, Frantz,
     Bollinger, Romanova, Field & Heusser (2023), "Feature and order manipulations in a free
@@ -982,13 +979,11 @@ def load_example_data(dataset='automatic'):
     Parameters
     ----------
     dataset : str
-        The dataset to load. Can be 'automatic', 'manual', 'naturalistic', 'cmr', 'murd62',
-        or 'frfr'. The free recall audio recordings for the 'automatic' dataset was transcribed
+        The dataset to load. Can be 'automatic', 'manual', 'naturalistic' or 'frfr'. The free recall audio recordings for the 'automatic' dataset was transcribed
         by Google Cloud Speech and the 'manual' dataset was transcribed by humans. The
         'naturalistic' dataset is from Heusser, Fitzpatrick & Manning (2021) (recalls
-        transcribed by humans and transformed as described above). The 'cmr' dataset is
-        from Polyn, Norman & Kahana (2009). The 'murd62' dataset is from Murdock (1962). The
-        'frfr' dataset is from Manning et al. (2023).
+        transcribed by humans and transformed as described above). The 'frfr' dataset is
+        from Manning et al. (2023). Hosted datasets: see quail.datasets.
 
     Returns
     ----------
@@ -996,9 +991,12 @@ def load_example_data(dataset='automatic'):
         Example data
     """
 
+    if dataset in MOVED_DATASETS:
+        raise ValueError("The example dataset %r is no longer bundled with quail; use %s."
+                         % (dataset, MOVED_DATASETS[dataset]))
     if dataset not in EXAMPLE_DATASETS:
-        raise ValueError("Dataset can only be automatic, manual, naturalistic, "
-                         "cmr, murd62, or frfr (got " + repr(dataset) + ")")
+        raise ValueError("Dataset can only be automatic, manual, naturalistic or frfr (got "
+                         + repr(dataset) + "); more datasets: quail.datasets.list_datasets()")
 
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data',
                         dataset + '.egg')

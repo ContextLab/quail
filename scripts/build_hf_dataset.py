@@ -1,7 +1,8 @@
 """Assembles a local copy of the Hugging Face dataset repository ``contextlab/data``.
 
     python scripts/build_hf_dataset.py --penn <eggs dir> --sources <sources.json> --out <dir>
-        [--quail-eggs cmr murd62] [--only NAME ...] [--commit HASH]
+        [--only NAME ...] [--commit HASH]
+    python scripts/build_hf_dataset.py --set-revision <commit hash of the upload>
 
 <eggs dir> is the output folder of ``scripts/penn/convert_all.py`` (``<name>.egg`` and
 ``eggs.json``).  <sources.json> holds the bibliographic data of every citation key, taken
@@ -13,6 +14,9 @@ The output folder is laid out as the repository:
     behavioral/<name>.egg
     eeg/                 (not created: there are no EEG datasets yet)
 
+It also writes quail/data/datasets_index.json, the manifest shipped with quail (name ->
+file, sha256, size, DOI, citation, description): quail.datasets loads only files that match it.
+
 Nothing is uploaded.  Every egg is loaded with ``quail.load_egg`` and its sha256 is
 recorded in the index.
 """
@@ -21,6 +25,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,7 +42,9 @@ QUAIL_URL = 'https://github.com/ContextLab/quail'
 ARCHIVE_PAGE = 'https://memory.psych.upenn.edu/Data_Archive'
 ARCHIVE_PAGE_WAYBACK = ('http://web.archive.org/web/20261017171524/'
                         'https://memory.psych.upenn.edu/Data_Archive')
-FLAG = 'NEEDS MAINTAINER WORDING'
+MANIFEST = os.path.join(QUAIL_ROOT, 'quail', 'data', 'datasets_index.json')
+DATASETS_PY = os.path.join(QUAIL_ROOT, 'quail', 'datasets.py')
+MANIFEST_KEYS = ('file', 'sha256', 'size', 'doi', 'citation', 'description')
 
 # What each experiment is (factual; the numbers are computed from the eggs).
 EXPERIMENT = {
@@ -80,26 +87,10 @@ for _ll, _pr in [(10, 2), (15, 2), (20, 2), (20, 1), (30, 1), (40, 1)]:
         'recall sequences only, as compiled in the archive of Lohnas & Kahana (2014).'
         % (_ll, _pr, _ll, _pr))
 
-# Eggs that come with quail (quail/data) and are hosted because quail no longer ships them
-# under their old example names.
+# Eggs of quail/data to host as well (none: by the maintainer's decision the Penn
+# conversions replace quail's former 'cmr' and 'murd62' examples).
 # file name in quail/data -> (dataset name, cdl.bib key, items, list length text or None, description)
-QUAIL_EGGS = {
-    'murd62': ('Murd62a-all', 'Murd62a', 'positions', '10-40 (lists padded to 40)',
-               "The six conditions of Murdock (1962) in one egg (list length 10, 15, 20, 30 or 40; 1 or "
-               "2 seconds per item; feature Condition, e.g. LL10-2s), formerly "
-               "quail.load_example_data('murd62'). Items are serial positions stored as numbers (the "
-               "words are not part of the data); recalls are correct recalls only (repeats kept, no "
-               "intrusions). It is not the same file as the Murd62a-ll* datasets: it has 80 lists for "
-               "every subject of LL15-2s (the Penn compilation has 79 for one subject), and the correct recalls of 23 "
-               "lists (LL30-1s, LL40-1s) differ (in the lists inspected, this egg has a serial position "
-               "where the Penn compilation has an intrusion). "
-               "Where this egg came from is not recorded in quail."),
-    'cmr': ('PolyEtal09b-quail', 'PolyEtal09b', 'words', None,
-            "The same 1394 lists as PolyEtal09b (same subjects, presented words and order), as "
-            "shipped with quail before 0.3.0 (quail.load_example_data('cmr')), reduced to the first "
-            "correct recall of each word: no intrusions, no repeats, no recall times. Features: Task, "
-            "Wordpool index, Condition (Control size, Control animacy, Shift)."),
-}
+QUAIL_EGGS = {}
 
 
 def sha256(path):
@@ -149,11 +140,12 @@ def citation(sources, key):
     return src['apa'], src['doi']
 
 
-def build(penn, sources_path, out, only=None, quail_eggs=('cmr', 'murd62'), commit=None,
-          quail_egg_specs=None):
+def build(penn, sources_path, out, only=None, quail_eggs=(), commit=None,
+          quail_egg_specs=None, manifest=MANIFEST):
     """Builds the folder `out`.  penn: output folder of convert_all.py (or None for no Penn
     eggs); quail_eggs: file names in quail/data to host, described by quail_egg_specs
-    (default QUAIL_EGGS).  Returns the index."""
+    (default QUAIL_EGGS).  Also writes the manifest shipped with quail
+    (quail/data/datasets_index.json; manifest=None to skip).  Returns the index."""
     specs = QUAIL_EGGS if quail_egg_specs is None else quail_egg_specs
     warnings.simplefilter('ignore')
     sources = json.load(open(sources_path))
@@ -233,7 +225,30 @@ def build(penn, sources_path, out, only=None, quail_eggs=('cmr', 'murd62'), comm
         f.write(index_md(index))
     with open(os.path.join(out, 'README.md'), 'w') as f:
         f.write(card(index))
+    if manifest:
+        write_manifest(index, manifest)
     return index
+
+
+def write_manifest(index, path):
+    """The manifest shipped with quail: quail.datasets trusts only these checksums."""
+    data = dict(repository=index['repository'], built=index['built'],
+                datasets={n: {k: e[k] for k in MANIFEST_KEYS} for n, e in index['datasets'].items()})
+    with open(path, 'w') as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
+        f.write('\n')
+
+
+def set_revision(commit, path=DATASETS_PY):
+    """Sets quail.datasets.REVISION to the commit hash of the upload."""
+    if not re.fullmatch(r'[0-9a-f]{40}', commit):
+        raise ValueError('not a full commit hash: %r' % commit)
+    text = open(path).read()
+    new, n = re.subn(r'^REVISION = .*$', 'REVISION = %r' % commit, text, flags=re.M)
+    if n != 1:
+        raise ValueError('no single REVISION line in %s' % path)
+    with open(path, 'w') as f:
+        f.write(new)
 
 
 def index_md(index):
@@ -303,7 +318,8 @@ quail.datasets.list_datasets()
 egg = quail.datasets.load_dataset('PolyEtal09b')
 ```
 
-`load_dataset` downloads the file once, checks its sha256 against `index.json` and caches it
+`load_dataset` downloads the file once, checks its sha256 against the list of checksums that
+ships with quail and caches it
 (`QUAIL_DATA_DIR`, otherwise `~/.cache/quail`). A file can also be downloaded directly and read
 with `quail.load_egg(path)`.
 
@@ -316,25 +332,32 @@ archive describe their source and conversion in `egg.meta` (read `conversion_not
 Most datasets were converted from the behavioral data archive of the Computational Memory Lab,
 compiled by Michael Kahana ({page}; archived copy: {wayback}). The archive files were downloaded
 from Wayback Machine copies; `index.md` gives the URL and timestamp of each, and the conversion
-code is `scripts/penn/` in the quail repository. Two datasets (`Murd62a-all`, `PolyEtal09b-quail`)
-were shipped with quail as example data. {flag}: acknowledgement of Michael Kahana and the
-Computational Memory Lab beyond naming the source.
+code is `scripts/penn/` in the quail repository.
 
-When using a dataset, cite the paper given for it in `index.md`. ({flag}: request to cite.)
+The Penn datasets were compiled by Michael Kahana and the University of Pennsylvania Computational
+Memory Lab. The datasets have been converted from their public data archive.
 
-{flag}: statement on terms of use (the card has no license field).
+If you use a dataset, please cite the paper listed for it in index.md.
+
+The source archive does not state a license.
 '''.format(size_cat=size_cat, quail=QUAIL_URL, n=n, mb=total / 1e6, page=ARCHIVE_PAGE,
-           wayback=ARCHIVE_PAGE_WAYBACK, flag=FLAG)
+           wayback=ARCHIVE_PAGE_WAYBACK)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv[:1] == ['--set-revision']:
+        set_revision(argv[1])
+        print('quail.datasets.REVISION =', argv[1])
+        return 0
     ap.add_argument('--penn', required=True, help='output folder of scripts/penn/convert_all.py')
     ap.add_argument('--sources', required=True, help='sources.json (cdl.bib, checked with Crossref)')
     ap.add_argument('--out', required=True, help='folder to build (deleted first if it exists)')
     ap.add_argument('--only', nargs='*', help='dataset names to include (default: all)')
-    ap.add_argument('--quail-eggs', nargs='*', default=['cmr', 'murd62'],
-                    help='eggs of quail/data to host (default: cmr murd62)')
+    ap.add_argument('--quail-eggs', nargs='*', default=[],
+                    help='eggs of quail/data to host (described in QUAIL_EGGS; default none)')
     ap.add_argument('--commit', help='quail commit to record (default: git rev-parse HEAD)')
     args = ap.parse_args(argv)
     index = build(args.penn, args.sources, args.out, only=args.only,

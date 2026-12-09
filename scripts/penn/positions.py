@@ -43,6 +43,17 @@ SHARED_NOTES = [
 ]
 
 
+def recode_codes(recalls, ll):
+    """Recodes recall codes past the list end (> ll) or undefined (< -1) as intrusions (-1).
+
+    Returns (recoded recalls, {(row, column): original code}, counts)."""
+    recalls = np.asarray(recalls).astype(int)
+    bad = (recalls > ll) | (recalls < -1)
+    recoded = {(int(i), int(j)): int(recalls[i, j]) for i, j in zip(*np.nonzero(bad))}
+    counts = {'past_list_end': int((recalls > ll).sum()), 'undefined': int((recalls < -1).sum())}
+    return np.where(bad, -1, recalls), recoded, counts
+
+
 def murdock(raw, label):
     d = matstruct.load(_path(raw), 'data_for_crp')
     expt = np.array([str(x) for x in d.expt])
@@ -52,12 +63,14 @@ def murdock(raw, label):
         raise ValueError('%s: list lengths %r' % (label, lengths))
     ll = lengths.pop()
     view = _Rows(d, rows)
+    # Correction: a code past the end of the list (> ll) or any code other than -1, 0 and
+    # 1..ll becomes an intrusion (-1); the response is kept and its original code is
+    # stored in 'source_code'.  The counts go into meta['recoded_codes'].
+    view.recalls, recoded, counts = recode_codes(view.recalls, ll)
     trials = matstruct.standard_trials(
         view, pres_words=_position_items(len(rows), ll),
-        info=dict(session=np.asarray(d.session)[rows]))
-    for t in trials:
-        if any(x > ll for x in t['raw']):
-            raise ValueError('%s: position beyond the list length' % label)
+        info=dict(session=np.asarray(d.session)[rows]),
+        rec_extra={'source_code': lambda i, j: recoded.get((i, j))})
     notes = ['Recall sequences of one condition of Murdock (1962), as compiled in the struct '
              '`data_for_crp` under the label %s (list length %d; "PR_%s" is presumably the '
              'presentation rate in seconds per item: Murdock (1962) names his conditions 10-2, '
@@ -67,9 +80,14 @@ def murdock(raw, label):
              'meta["original_citation"] is the original study (supplied by the converter, it is not '
              'on the archive page).',
              'Each condition has its own 15 subjects (subject numbers 1001-1015, 2001-2015, ... in '
-             'the file), 80 lists each (one subject of LL_15_PR_2 has 79).']
+             'the file), 80 lists each (one subject of LL_15_PR_2 has 79).',
+             'Checked codes: %(past_list_end)d recall code(s) past the end of the list and '
+             '%(undefined)d undefined code(s) (other than -1, 0, 1..N) were found; any such code '
+             'is recoded as an intrusion, kept, and its original value stored in the response '
+             "key 'source_code' (None otherwise); meta['recoded_codes'] gives the counts." % counts]
     return dict(trials=trials, notes=notes + SHARED_NOTES, items='positions',
-                meta_extra={'original_citation': MURDOCK_1962, 'source_label': label})
+                meta_extra={'original_citation': MURDOCK_1962, 'source_label': label,
+                            'recoded_codes': counts})
 
 
 def murdock_loader(label):

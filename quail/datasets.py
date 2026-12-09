@@ -1,29 +1,33 @@
 """Download free-recall datasets hosted in the Hugging Face dataset repository
 ``contextlab/data``.
 
-The repository holds quail eggs in ``behavioral/<name>.egg`` and an index
-(``index.json``) giving, for every dataset, its file, sha256 checksum, size,
-DOI and citation.  Dataset names are citation keys of the Context Lab
-bibliography, plus a short label when one paper has several datasets (for
-example ``'HowaKaha99-exp1-immediate'``).
+The repository holds quail eggs in ``behavioral/<name>.egg``.  Dataset names
+are citation keys of the Context Lab bibliography, plus a short label when one
+paper has several datasets (for example ``'HowaKaha99-exp1-immediate'``).
 
     >>> import quail
-    >>> quail.datasets.list_datasets()          # doctest: +SKIP
+    >>> quail.datasets.list_datasets()                    # doctest: +SKIP
     >>> egg = quail.datasets.load_dataset('PolyEtal09b')   # doctest: +SKIP
+
+Eggs are pickles, so a downloaded file is only loaded if its sha256 matches the
+manifest that ships inside quail (``quail/data/datasets_index.json``); the
+index files of the repository are never trusted.  Only names in that manifest
+can be downloaded, from the fixed revision ``REVISION`` of the repository.
 
 Files are downloaded once to a cache directory (the environment variable
 ``QUAIL_DATA_DIR``, otherwise the platform cache directory, e.g.
-``~/.cache/quail``), checked against the sha256 of the index, and reused
-afterwards, also without a network connection.  Only the standard library is
-used for downloading.
+``~/.cache/quail``) and reused afterwards, also without a network connection.
+Only the standard library is used for downloading.
 
 The environment variable ``QUAIL_DATA_URL`` replaces the repository URL, e.g.
-``file:///path/to/a/local/copy`` (a folder laid out like the repository).
+``file:///path/to/a/local/copy`` (a folder laid out like the repository).  The
+files are still checked against the packaged manifest.
 """
 import difflib
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -33,19 +37,64 @@ import urllib.request
 
 REPOSITORY = 'contextlab/data'
 
-#: Revision (commit hash) of ``contextlab/data`` that quail reads by default.
-#: To be set to the commit hash of the upload; until then the main branch.
-REVISION = 'main'
+#: Placeholder until the upload of contextlab/data.
+REVISION_PLACEHOLDER = 'SET-TO-COMMIT-HASH-AFTER-UPLOAD'
+
+#: Commit of ``contextlab/data`` that quail downloads from.  Set with
+#: ``python scripts/build_hf_dataset.py --set-revision <commit hash>``.
+REVISION = '7838d3edd2dc20432787d019cd668b9fd99e6c9e'
+
+#: The manifest shipped with quail: dataset name -> file, sha256, size, DOI,
+#: citation, description.
+MANIFEST_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data',
+                             'datasets_index.json')
 
 _TIMEOUT = 60
-_index_memo = {}
+_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
+_FILE = re.compile(r'^(behavioral|eeg)/([A-Za-z0-9._-]+\.egg)$')
+_SHA256 = re.compile(r'^[0-9a-f]{64}$')
+_REVISION = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 
 
-def _base_url(revision):
-    override = os.environ.get('QUAIL_DATA_URL')
-    if override:
-        return override.rstrip('/')
-    return 'https://huggingface.co/datasets/%s/resolve/%s' % (REPOSITORY, revision)
+def _manifest():
+    with open(MANIFEST_PATH) as f:
+        return json.load(f)['datasets']
+
+
+def list_datasets():
+    """Returns the names of the hosted datasets (sorted), from the manifest shipped with quail."""
+    return sorted(_manifest())
+
+
+def dataset_info(name):
+    """Returns the manifest entry of a dataset: file, sha256, size, DOI, citation, description."""
+    datasets = _manifest()
+    if not isinstance(name, str) or name not in datasets:
+        raise _unknown(name, datasets)
+    return dict(datasets[name])
+
+
+def _unknown(name, datasets):
+    by_lower = {n.lower(): n for n in datasets}
+    close = difflib.get_close_matches(str(name).lower(), list(by_lower), n=5, cutoff=0.5)
+    msg = 'Unknown dataset %r.' % (name,)
+    if close:
+        msg += ' Did you mean: %s?' % ', '.join(repr(by_lower[c]) for c in close)
+    msg += ' quail.datasets.list_datasets() lists all %d datasets.' % len(datasets)
+    return ValueError(msg)
+
+
+def _checked_entry(name):
+    """The manifest entry of name, with its file and checksum validated."""
+    if not isinstance(name, str) or not _NAME.match(name):
+        raise ValueError('Invalid dataset name %r.' % (name,))
+    entry = dataset_info(name)
+    m = _FILE.match(str(entry.get('file', '')))
+    if not m:
+        raise ValueError('Invalid file %r for dataset %r in the manifest.' % (entry.get('file'), name))
+    if not _SHA256.match(str(entry.get('sha256', ''))):
+        raise ValueError('Invalid sha256 for dataset %r in the manifest.' % name)
+    return m.group(1), m.group(2), entry['sha256']
 
 
 def data_dir():
@@ -61,14 +110,27 @@ def data_dir():
     return path
 
 
-def _cache_dir(revision):
-    """One folder per source: the revision, or a hash of the QUAIL_DATA_URL override."""
+def _source(revision):
+    """(base URL, cache subfolder name) for a revision or the QUAIL_DATA_URL override."""
     override = os.environ.get('QUAIL_DATA_URL')
     if override:
-        sub = 'url-' + hashlib.sha256(override.rstrip('/').encode()).hexdigest()[:16]
-    else:
-        sub = revision
-    return os.path.join(data_dir(), sub)
+        base = override.rstrip('/')
+        return base, 'url-' + hashlib.sha256(base.encode()).hexdigest()[:16]
+    if revision == REVISION_PLACEHOLDER:
+        raise RuntimeError('quail.datasets.REVISION is not set yet (the datasets have not been '
+                           'uploaded for this version of quail).')
+    if not _REVISION.match(revision):
+        raise ValueError('Invalid revision %r.' % (revision,))
+    return 'https://huggingface.co/datasets/%s/resolve/%s' % (REPOSITORY, revision), revision
+
+
+def _inside(root, *parts):
+    """Joins parts below root and checks that the real path stays inside root."""
+    root = os.path.realpath(root)
+    path = os.path.realpath(os.path.join(root, *parts))
+    if os.path.commonpath([root, path]) != root:
+        raise ValueError('Path %r is outside the cache directory %r.' % (path, root))
+    return path
 
 
 def _download(url, dest):
@@ -78,10 +140,9 @@ def _download(url, dest):
     try:
         with os.fdopen(fd, 'wb') as out, urllib.request.urlopen(url, timeout=_TIMEOUT) as resp:
             shutil.copyfileobj(resp, out)
-        os.replace(tmp, dest)
+        return tmp
     except BaseException:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        os.remove(tmp)
         raise
 
 
@@ -93,86 +154,25 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def _is_commit(revision):
-    return len(revision) == 40 and all(c in '0123456789abcdef' for c in revision)
-
-
-def _index(revision=None, refresh=False):
-    """Returns the index (dict) of the repository at `revision`.
-
-    A pinned commit is read from the cache when present.  A branch ('main') is
-    downloaded again once per session (or when refresh is True); the cached copy
-    is used when the download fails (offline use)."""
-    revision = revision or REVISION
-    key = (_base_url(revision), revision)
-    if key in _index_memo and not refresh:
-        return _index_memo[key]
-    path = os.path.join(_cache_dir(revision), 'index.json')
-    pinned = _is_commit(revision) and not os.environ.get('QUAIL_DATA_URL')
-    if refresh or not (pinned and os.path.exists(path)):
-        try:
-            _download(_base_url(revision) + '/index.json', path)
-        except (urllib.error.URLError, OSError) as e:
-            if not os.path.exists(path):
-                raise ConnectionError('Could not download the dataset index from %s (%s), and no '
-                                      'copy is cached in %s.'
-                                      % (_base_url(revision), e, os.path.dirname(path))) from e
-    with open(path) as f:
-        index = json.load(f)
-    _index_memo[key] = index
-    return index
-
-
-def list_datasets(revision=None, refresh=False):
-    """Returns the names of the hosted datasets (sorted).
-
-    Parameters
-    ----------
-    revision : str
-        Revision of ``contextlab/data`` (default: ``quail.datasets.REVISION``).
-    refresh : bool
-        Download the index again even if a copy is cached.
-    """
-    return sorted(_index(revision, refresh)['datasets'])
-
-
-def dataset_info(name, revision=None):
-    """Returns the index entry of a dataset: file, sha256, size, DOI, citation,
-    description and source."""
-    datasets = _index(revision)['datasets']
-    if name not in datasets:
-        raise _unknown(name, datasets)
-    return dict(datasets[name])
-
-
-def _unknown(name, datasets):
-    by_lower = {n.lower(): n for n in datasets}
-    close = difflib.get_close_matches(str(name).lower(), list(by_lower), n=5, cutoff=0.5)
-    msg = 'Unknown dataset %r.' % (name,)
-    if close:
-        msg += ' Did you mean: %s?' % ', '.join(repr(by_lower[c]) for c in close)
-    msg += ' quail.datasets.list_datasets() lists all %d datasets.' % len(datasets)
-    return ValueError(msg)
-
-
 def fetch(name, revision=None):
-    """Downloads a dataset (if not cached), checks its sha256 and returns the local path."""
-    revision = revision or REVISION
-    entry = dataset_info(name, revision)
-    rel = entry['file']
-    path = os.path.join(_cache_dir(revision), *rel.split('/'))
-    if os.path.exists(path) and _sha256(path) == entry['sha256']:
+    """Downloads a dataset (if not cached), checks its sha256 against the manifest shipped
+    with quail and returns the local path."""
+    folder, filename, digest = _checked_entry(name)
+    base, sub = _source(revision or REVISION)
+    path = _inside(data_dir(), sub, folder, filename)
+    if os.path.exists(path) and _sha256(path) == digest:
         return path
-    url = _base_url(revision) + '/' + urllib.parse.quote(rel)
+    url = '%s/%s/%s' % (base, folder, urllib.parse.quote(filename))
     try:
-        _download(url, path)
+        tmp = _download(url, path)
     except (urllib.error.URLError, OSError) as e:
         raise ConnectionError('Could not download %s (%s).' % (url, e)) from e
-    digest = _sha256(path)
-    if digest != entry['sha256']:
-        os.remove(path)
-        raise IOError('Checksum mismatch for %s: the index gives sha256 %s, the downloaded file has '
-                      '%s. The file was deleted.' % (url, entry['sha256'], digest))
+    got = _sha256(tmp)
+    if got != digest:
+        os.remove(tmp)
+        raise IOError('Checksum mismatch for %s: quail expects sha256 %s, the downloaded file has '
+                      '%s. The file was not kept.' % (url, digest, got))
+    os.replace(tmp, path)
     return path
 
 
@@ -183,9 +183,10 @@ def load_dataset(name, revision=None):
     ----------
     name : str
         Dataset name, e.g. ``'PolyEtal09b'`` or ``'Murd62a-ll20pr1'``; see
-        ``list_datasets()`` and the repository's ``index.md``.
+        ``list_datasets()`` and ``dataset_info(name)``.
     revision : str
         Revision of ``contextlab/data`` (default: ``quail.datasets.REVISION``).
+        Whatever the revision, the file must match the checksum shipped with quail.
 
     Returns
     -------

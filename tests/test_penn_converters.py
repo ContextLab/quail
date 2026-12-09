@@ -370,6 +370,28 @@ def test_howard2007_lists_with_a_repeated_word_validate():
     assert coded == 3466 and result['n_repeats'] == 2745
 
 
+def test_murdock_codes_past_the_list_end_become_intrusions():
+    import positions
+    # two response rows of list length 30 (padded with 0), with a code past the end (31)
+    # and an undefined code (-7) put in
+    rows = [[30, 29, 27, 23, 17, 14, 16, 0], [1, 5, 29, -1, 16, 22, 13, 0]]
+    rows[0][1], rows[1][2] = 31, -7
+    out, recoded, counts = positions.recode_codes(rows, 30)
+    assert out.tolist() == [[30, -1, 27, 23, 17, 14, 16, 0], [1, 5, -1, -1, 16, 22, 13, 0]]
+    assert recoded == {(0, 1): 31, (1, 2): -7}
+    assert counts == {'past_list_end': 1, 'undefined': 1}
+
+
+def test_murdock_meta_counts_recoded_codes():
+    if not RAW or not os.path.isdir(os.path.join(RAW, 'LohnKaha14b')):
+        pytest.skip('QUAIL_PENN_RAW is not set or has no folder LohnKaha14b')
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        egg, trials, repeat_codes = convert_all.convert('Murd62a-ll30pr1', RAW)
+    assert egg.meta['recoded_codes'] == {'past_list_end': 0, 'undefined': 0}
+    assert all('source_code' in r for t in trials for r in [x['extra'] for x in t['resp']])
+
+
 def test_save_and_reload(tmp_path):
     egg, _ = dajm_egg()
     size = common.save_and_reload(egg, str(tmp_path / 'excerpt.egg'))

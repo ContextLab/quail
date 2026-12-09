@@ -1,0 +1,270 @@
+{
+ "repository": "contextlab/data",
+ "built": "2026-12-09",
+ "datasets": {
+  "GoloEtal08-older": {
+   "file": "behavioral/GoloEtal08-older.egg",
+   "sha256": "0d889c92ef2aa801e1aedd433f722ccaa0a42c4ead8a552236ea635964750765",
+   "size": 415894,
+   "doi": "10.3758/mc.36.5.947",
+   "citation": "Golomb, J. D., Peelle, J. E., Addis, K. M., Kahana, M. J., & Wingfield, A. (2008). Effects of adult aging on utilization of temporal and semantic associations during free and serial recall. *Memory and Cognition*, *36*(5), 947–956. https://doi.org/10.3758/mc.36.5.947",
+   "description": "Free and serial recall, older adults; practice lists included. 35 subjects, 80 lists per subject (2800 lists in all), list length 10; items stored as words; recall times: yes."
+  },
+  "GoloEtal08-young": {
+   "file": "behavioral/GoloEtal08-young.egg",
+   "sha256": "144f2d12dbf945a71dd4e5860061b3f044a96723c0d5da9028040fa1ea101056",
+   "size": 445629,
+   "doi": "10.3758/mc.36.5.947",
+   "citation": "Golomb, J. D., Peelle, J. E., Addis, K. M., Kahana, M. J., & Wingfield, A. (2008). Effects of adult aging on utilization of temporal and semantic associations during free and serial recall. *Memory and Cognition*, *36*(5), 947–956. https://doi.org/10.3758/mc.36.5.947",
+   "description": "Free and serial recall, young adults; practice lists included. 36 subjects, 80 lists per subject (2880 lists in all), list length 10; items stored as words; recall times: yes."
+  },
+  "HealEtal14a": {
+   "file": "behavioral/HealEtal14a.egg",
+   "sha256": "1cc50dbffad9ec1a5555f60887028018cc99c248c9bc8300d6e72c521b040d44",
+   "size": 7357061,
+   "doi": "10.1037/a0036306",
+   "citation": "Healey, M. K., Crutchley, P., & Kahana, M. J. (2014). Individual differences in memory search and their relation to intelligence. *Journal of Experimental Psychology: General*, *143*(4), 1553–1569. https://doi.org/10.1037/a0036306",
+   "description": "PEERS sessions 1-14: free recall of word lists. 141 subjects, 112-198 lists per subject (27198 lists in all), list length 16; items stored as words; recall times: yes."
+  },
+  "HealKaha14": {
+   "file": "behavioral/HealKaha14.egg",
+   "sha256": "8d39ec57425bfb218b21a1df5809abec9e897ce017c145e5e13e5ae9fd6bcb2a",
+   "size": 3535837,
+   "doi": "10.1037/a0033715",
+   "citation": "Healey, M. K., & Kahana, M. J. (2014). Is memory search governed by universal principles or idiosyncratic strategies? *Journal of Experimental Psychology: General*, *143*(2), 575–596. https://doi.org/10.1037/a0033715",
+   "description": "PEERS sessions 1-7: free recall of word lists. 126 subjects, 112 lists per subject (14112 lists in all), list length 16; items stored as words; recall times: no."
+  },
+  "HealKaha16-older": {
+   "file": "behavioral/HealKaha16-older.egg",
+   "sha256": "6fb075d5fd91f07f4447c6062a950fb64a1e42695d12dd9ff74053abbd438e0a",
+   "size": 224351,
+   "doi": "10.1037/rev0000015",
+   "citation": "Healey, M. K., & Kahana, M. J. (2016). A four-component model of age-related memory change. *Psychological Review*, *123*(1), 23–69. https://doi.org/10.1037/rev0000015",
+   "description": "PEERS, older adults: free recall of word lists. 38 subjects, 24 lists per subject (912 lists in all), list length 16; items stored as words; recall times: yes."
+  },
+  "HealKaha16-young": {
+   "file": "behavioral/HealKaha16-young.egg",
+   "sha256": "a2f70d7e7d4cd2a5a896688746cfab983d1d3e8b13eff535e7209641c0c068ab",
+   "size": 1001604,
+   "doi": "10.1037/rev0000015",
+   "citation": "Healey, M. K., & Kahana, M. J. (2016). A four-component model of age-related memory change. *Psychological Review*, *123*(1), 23–69. https://doi.org/10.1037/rev0000015",
+   "description": "PEERS, younger adults: free recall of word lists. 156 subjects, 24 lists per subject (3744 lists in all), list length 16; items stored as words; recall times: yes."
+  },
+  "HowaEtal07a": {
+   "file": "behavioral/HowaEtal07a.egg",
+   "sha256": "c383648c87b409abe5ae318dc21de9272565b14387899c53d0d4152f00254b3b",
+   "size": 1810223,
+   "doi": "10.3758/bf03193503",
+   "citation": "Howard, M. W., Venkatadass, V., Norman, K. A., & Kahana, M. J. (2007). Associative processes in immediate recency. *Memory and Cognition*, *35*(7), 1700–1711. https://doi.org/10.3758/bf03193503",
+   "description": "Free recall of lists that contain a twice-presented word. 293 subjects, 16-48 lists per subject (14017 lists in all), list length 10; items stored as words; recall times: yes."
+  },
+  "HowaKaha99-exp1-delayed": {
+   "file": "behavioral/HowaKaha99-exp1-delayed.egg",
+   "sha256": "4be78abd7c4ee09e4a667ac62a7fa2da7a8a61971107c48ba4e2d04f95a41909",
+   "size": 95107,
+   "doi": "10.1037/0278-7393.25.4.923",
+   "citation": "Howard, M. W., & Kahana, M. J. (1999). Contextual variability and serial position effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *25*, 923–941. https://doi.org/10.1037/0278-7393.25.4.923",
+   "description": "Experiment 1, delayed free recall. 62 subjects, 4-16 lists per subject (664 lists in all), list length 12; items stored as words; recall times: yes."
+  },
+  "HowaKaha99-exp1-immediate": {
+   "file": "behavioral/HowaKaha99-exp1-immediate.egg",
+   "sha256": "b069d68de2978dc3bca970795c8f920e963ae4c09455af22cf68412ad69d644f",
+   "size": 113061,
+   "doi": "10.1037/0278-7393.25.4.923",
+   "citation": "Howard, M. W., & Kahana, M. J. (1999). Contextual variability and serial position effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *25*, 923–941. https://doi.org/10.1037/0278-7393.25.4.923",
+   "description": "Experiment 1, immediate free recall. 62 subjects, 6-18 lists per subject (701 lists in all), list length 12; items stored as words; recall times: yes."
+  },
+  "HowaKaha99-exp2": {
+   "file": "behavioral/HowaKaha99-exp2.egg",
+   "sha256": "2c921714203aad8acf90d2c307a885d13731fbc981e964e622bca564d14f7309",
+   "size": 414492,
+   "doi": "10.1037/0278-7393.25.4.923",
+   "citation": "Howard, M. W., & Kahana, M. J. (1999). Contextual variability and serial position effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *25*, 923–941. https://doi.org/10.1037/0278-7393.25.4.923",
+   "description": "Experiment 2, continuous-distractor free recall with 4 distractor conditions. 16 subjects, 120-150 lists per subject (2342 lists in all), list length 12; items stored as words; recall times: yes."
+  },
+  "KahaEtal02-exp1-older": {
+   "file": "behavioral/KahaEtal02-exp1-older.egg",
+   "sha256": "3b19b950f9b4e819b477634d9cd01565ed502b47e57aa59404f80d4e01cbaf4d",
+   "size": 127597,
+   "doi": "10.1037/0278-7393.28.3.530",
+   "citation": "Kahana, M. J., Howard, M. W., Zaromb, F., & Wingfield, A. (2002). Age dissociates recency and lag recency effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *28*, 530–540. https://doi.org/10.1037/0278-7393.28.3.530",
+   "description": "Experiment 1, immediate free recall, older adults. 28 subjects, 33 lists per subject (924 lists in all), list length 10; items stored as codes; recall times: yes."
+  },
+  "KahaEtal02-exp1-young": {
+   "file": "behavioral/KahaEtal02-exp1-young.egg",
+   "sha256": "d2b601e4401c1cb53a715e3a541aa33f2fea1a01bfa2fdbfc8cd6423059e3a09",
+   "size": 143410,
+   "doi": "10.1037/0278-7393.28.3.530",
+   "citation": "Kahana, M. J., Howard, M. W., Zaromb, F., & Wingfield, A. (2002). Age dissociates recency and lag recency effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *28*, 530–540. https://doi.org/10.1037/0278-7393.28.3.530",
+   "description": "Experiment 1, immediate free recall, young adults. 31 subjects, 19-33 lists per subject (1009 lists in all), list length 10; items stored as codes; recall times: yes."
+  },
+  "KahaEtal02-exp2-older": {
+   "file": "behavioral/KahaEtal02-exp2-older.egg",
+   "sha256": "993bd6986a5f58e54abafc301367fb1cb6d3421b4e38f69900e63e3a675d69b6",
+   "size": 71819,
+   "doi": "10.1037/0278-7393.28.3.530",
+   "citation": "Kahana, M. J., Howard, M. W., Zaromb, F., & Wingfield, A. (2002). Age dissociates recency and lag recency effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *28*, 530–540. https://doi.org/10.1037/0278-7393.28.3.530",
+   "description": "Experiment 2, delayed free recall, older adults. 25 subjects, 14-23 lists per subject (558 lists in all), list length 10; items stored as codes; recall times: yes."
+  },
+  "KahaEtal02-exp2-young": {
+   "file": "behavioral/KahaEtal02-exp2-young.egg",
+   "sha256": "62bd4d3eda640be62274b204a2f098bc49e3cb83479e77e0cc4774e7feaffe16",
+   "size": 77633,
+   "doi": "10.1037/0278-7393.28.3.530",
+   "citation": "Kahana, M. J., Howard, M. W., Zaromb, F., & Wingfield, A. (2002). Age dissociates recency and lag recency effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *28*, 530–540. https://doi.org/10.1037/0278-7393.28.3.530",
+   "description": "Experiment 2, delayed free recall, young adults. 25 subjects, 23 lists per subject (575 lists in all), list length 10; items stored as codes; recall times: yes."
+  },
+  "KleiEtal05": {
+   "file": "behavioral/KleiEtal05.egg",
+   "sha256": "6c451db7942efe4d20d489c4b7e078f3c8b6dff6ab8ddeded186f28aeefe6972",
+   "size": 843396,
+   "doi": "10.3758/bf03193078",
+   "citation": "Klein, K. A., Addis, K. M., & Kahana, M. J. (2005). A comparative analysis of serial and free recall. *Memory and Cognition*, *33*, 833–839. https://doi.org/10.3758/bf03193078",
+   "description": "Multi-trial free recall (two conditions) and serial recall, 5 study-test attempts per list. 12 subjects, 315 lists per subject (3780 lists in all), list length 19; items stored as codes; recall times: yes."
+  },
+  "LohnEtal15-efr": {
+   "file": "behavioral/LohnEtal15-efr.egg",
+   "sha256": "99295ba4b9e36c7e768bee5eb22d65e666a1f900b8e1601aebf0c489a5a4ce3e",
+   "size": 1755429,
+   "doi": "10.1037/a0039036",
+   "citation": "Lohnas, L. J., Polyn, S. M., & Kahana, M. J. (2015). Expanding the scope of memory search: modeling intralist and interlist effects in free recall. *Psychological Review*, *122*(2), 337–363. https://doi.org/10.1037/a0039036",
+   "description": "PEERS, externalized free recall; rejected responses are kept in the recall sequence and flagged. 92 subjects, 80 lists per subject (7360 lists in all), list length 16; items stored as words; recall times: no."
+  },
+  "LohnEtal15-ifr": {
+   "file": "behavioral/LohnEtal15-ifr.egg",
+   "sha256": "f4961722006363a2c57679c10f3e442358494c47a7ecb98715a925d6f72f73ab",
+   "size": 704907,
+   "doi": "10.1037/a0039036",
+   "citation": "Lohnas, L. J., Polyn, S. M., & Kahana, M. J. (2015). Expanding the scope of memory search: modeling intralist and interlist effects in free recall. *Psychological Review*, *122*(2), 337–363. https://doi.org/10.1037/a0039036",
+   "description": "PEERS, immediate free recall. 51 subjects, 64 lists per subject (3264 lists in all), list length 16; items stored as words; recall times: no."
+  },
+  "LohnKaha14": {
+   "file": "behavioral/LohnKaha14.egg",
+   "sha256": "f966194026d7016f36311cd59c6e7c31cc324a7ce90a15139b6193b8b55ba3a7",
+   "size": 553339,
+   "doi": "10.1037/a0033698",
+   "citation": "Lohnas, L. J., & Kahana, M. J. (2014). Compound cuing in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *40*(1), 12–24. https://doi.org/10.1037/a0033698",
+   "description": "PEERS sessions 9-16, recall sequences only. 108 subjects, 72-96 lists per subject (8124 lists in all), list length 16; items stored as positions; recall times: no."
+  },
+  "MillEtal13": {
+   "file": "behavioral/MillEtal13.egg",
+   "sha256": "7fa5068613b3056aea648f426afcd3f0870993644792fa7e695c2bddef89c76b",
+   "size": 276445,
+   "doi": "10.1037/a0029684",
+   "citation": "Miller, J. F., Lazarus, E. M., Polyn, S. M., & Kahana, M. J. (2013). Spatial clustering during memory search. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *39*(3), 773–781. https://doi.org/10.1037/a0029684",
+   "description": "Free recall of items delivered in a virtual town. 14 subjects, 5-29 lists per subject (382 lists in all), list length 16; items stored as words; recall times: yes."
+  },
+  "Murd62a-ll10pr2": {
+   "file": "behavioral/Murd62a-ll10pr2.egg",
+   "sha256": "29c23d85a6ed2b2ed2738361bb7482818617a426aa9b2bca5d5575cb904b41c5",
+   "size": 20537,
+   "doi": "10.1037/h0045106",
+   "citation": "Murdock, B. B. (1962). The serial position effect of free recall. *Journal of Experimental Psychology*, *64*, 482–488. https://doi.org/10.1037/h0045106",
+   "description": "Free recall, list length 10, presentation-rate label 2 (source label Murd62LL_10_PR_2), recall sequences only, as compiled in the archive of Lohnas & Kahana (2014). 15 subjects, 80 lists per subject (1200 lists in all), list length 10; items stored as positions; recall times: no."
+  },
+  "Murd62a-ll15pr2": {
+   "file": "behavioral/Murd62a-ll15pr2.egg",
+   "sha256": "88de165035627508c170f97326a249478b4d13d0053cd5d61f364ab748f053a3",
+   "size": 27614,
+   "doi": "10.1037/h0045106",
+   "citation": "Murdock, B. B. (1962). The serial position effect of free recall. *Journal of Experimental Psychology*, *64*, 482–488. https://doi.org/10.1037/h0045106",
+   "description": "Free recall, list length 15, presentation-rate label 2 (source label Murd62LL_15_PR_2), recall sequences only, as compiled in the archive of Lohnas & Kahana (2014). 15 subjects, 79-80 lists per subject (1199 lists in all), list length 15; items stored as positions; recall times: no."
+  },
+  "Murd62a-ll20pr1": {
+   "file": "behavioral/Murd62a-ll20pr1.egg",
+   "sha256": "3981054a0895138e33bdd702b40b8c550360ec5ae5e567e0c646da57501a488d",
+   "size": 26816,
+   "doi": "10.1037/h0045106",
+   "citation": "Murdock, B. B. (1962). The serial position effect of free recall. *Journal of Experimental Psychology*, *64*, 482–488. https://doi.org/10.1037/h0045106",
+   "description": "Free recall, list length 20, presentation-rate label 1 (source label Murd62LL_20_PR_1), recall sequences only, as compiled in the archive of Lohnas & Kahana (2014). 15 subjects, 80 lists per subject (1200 lists in all), list length 20; items stored as positions; recall times: no."
+  },
+  "Murd62a-ll20pr2": {
+   "file": "behavioral/Murd62a-ll20pr2.egg",
+   "sha256": "d82f227546a9075a5f26e27a1313206812e2f7461b3d74289c6f00504c837313",
+   "size": 30029,
+   "doi": "10.1037/h0045106",
+   "citation": "Murdock, B. B. (1962). The serial position effect of free recall. *Journal of Experimental Psychology*, *64*, 482–488. https://doi.org/10.1037/h0045106",
+   "description": "Free recall, list length 20, presentation-rate label 2 (source label Murd62LL_20_PR_2), recall sequences only, as compiled in the archive of Lohnas & Kahana (2014). 15 subjects, 80 lists per subject (1200 lists in all), list length 20; items stored as positions; recall times: no."
+  },
+  "Murd62a-ll30pr1": {
+   "file": "behavioral/Murd62a-ll30pr1.egg",
+   "sha256": "8d5435911a0bf94bdca72b768fb40de679b6cced95f273d8075b5b85959a63d0",
+   "size": 33845,
+   "doi": "10.1037/h0045106",
+   "citation": "Murdock, B. B. (1962). The serial position effect of free recall. *Journal of Experimental Psychology*, *64*, 482–488. https://doi.org/10.1037/h0045106",
+   "description": "Free recall, list length 30, presentation-rate label 1 (source label Murd62LL_30_PR_1), recall sequences only, as compiled in the archive of Lohnas & Kahana (2014). 15 subjects, 80 lists per subject (1200 lists in all), list length 30; items stored as positions; recall times: no."
+  },
+  "Murd62a-ll40pr1": {
+   "file": "behavioral/Murd62a-ll40pr1.egg",
+   "sha256": "91ba9733ce87c27d65644a779b8aae1616f3ea41766f839137b6a47ce85f2d72",
+   "size": 35743,
+   "doi": "10.1037/h0045106",
+   "citation": "Murdock, B. B. (1962). The serial position effect of free recall. *Journal of Experimental Psychology*, *64*, 482–488. https://doi.org/10.1037/h0045106",
+   "description": "Free recall, list length 40, presentation-rate label 1 (source label Murd62LL_40_PR_1), recall sequences only, as compiled in the archive of Lohnas & Kahana (2014). 15 subjects, 80 lists per subject (1200 lists in all), list length 40; items stored as positions; recall times: no."
+  },
+  "PolyEtal09a": {
+   "file": "behavioral/PolyEtal09a.egg",
+   "sha256": "55ec2416ffd6ea5f29e7588b4de67edd183c316c924c32109bd20594b095dcdf",
+   "size": 36486,
+   "doi": "10.1016/j.neuropsychologia.2009.02.013",
+   "citation": "Polyn, S. M., Norman, K. A., & Kahana, M. J. (2009). Task context and organization in free recall. *Neuropsychologia*, *47*, 2158–2163. https://doi.org/10.1016/j.neuropsychologia.2009.02.013",
+   "description": "Free recall with encoding tasks (the source file is undocumented). 24 subjects, 12 lists per subject (288 lists in all), list length 12; items stored as codes; recall times: yes."
+  },
+  "PolyEtal09b": {
+   "file": "behavioral/PolyEtal09b.egg",
+   "sha256": "5ec9b42c8bbd4a9c1a2c3fedfc1df415ba2319eb60611058d30aa0f10bafb031",
+   "size": 698670,
+   "doi": "10.1037/a0014420",
+   "citation": "Polyn, S. M., Norman, K. A., & Kahana, M. J. (2009). A context maintenance and retrieval model of organizational processes in free recall. *Psychological Review*, *116*(1), 129–156. https://doi.org/10.1037/a0014420",
+   "description": "Free recall of lists studied with size or animacy encoding tasks; practice lists are included and flagged. 45 subjects, 17-34 lists per subject (1394 lists in all), list length 24; items stored as words; recall times: yes."
+  },
+  "PolyEtal11-cued": {
+   "file": "behavioral/PolyEtal11-cued.egg",
+   "sha256": "3358d9fac91b8048ef70853b0935c2c6837fb17ed0b8002a1a97b653a38f1077",
+   "size": 105339,
+   "doi": "10.1037/a0022475",
+   "citation": "Polyn, S. M., Erlikhman, G., & Kahana, M. J. (2011). Semantic cuing and the scale insensitivity of recency and contiguity. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *37*(3), 766–775. https://doi.org/10.1037/a0022475",
+   "description": "Recall by category of categorized lists. 23 subjects, 8-10 lists per subject (224 lists in all), list length 24; items stored as words; recall times: yes."
+  },
+  "PolyEtal11-fr": {
+   "file": "behavioral/PolyEtal11-fr.egg",
+   "sha256": "5e234b48a24a411bb008b7edda42818f46f0097cee8a3291ac8b9e9770d7ef19",
+   "size": 176140,
+   "doi": "10.1037/a0022475",
+   "citation": "Polyn, S. M., Erlikhman, G., & Kahana, M. J. (2011). Semantic cuing and the scale insensitivity of recency and contiguity. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *37*(3), 766–775. https://doi.org/10.1037/a0022475",
+   "description": "Free recall of uncategorized and categorized lists. 23 subjects, 17-18 lists per subject (409 lists in all), list length 24; items stored as words; recall times: yes."
+  },
+  "ZaroEtal06-exp1": {
+   "file": "behavioral/ZaroEtal06-exp1.egg",
+   "sha256": "69d2ab08178c174295931aa4147b374e5cc368383c4d2bc88293d55edd293901",
+   "size": 446878,
+   "doi": "10.1037/0278-7393.32.4.792",
+   "citation": "Zaromb, F. M., Howard, M. W., Dolan, E. D., Sirotin, Y. B., Tully, M., Wingfield, A., & Kahana, M. J. (2006). Temporal associations and prior-list intrusions in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *32*(4), 792–804. https://doi.org/10.1037/0278-7393.32.4.792",
+   "description": "Experiment 1: free recall of lists with items repeated across lists. 100 subjects, 16 lists per subject (1600 lists in all), list length 20; items stored as codes; recall times: yes."
+  },
+  "ZaroEtal06-exp2-older": {
+   "file": "behavioral/ZaroEtal06-exp2-older.egg",
+   "sha256": "dc233ff682c116220a25ca4175cd32a8e842b8b9908d5c478a52ae091e60076d",
+   "size": 154730,
+   "doi": "10.1037/0278-7393.32.4.792",
+   "citation": "Zaromb, F. M., Howard, M. W., Dolan, E. D., Sirotin, Y. B., Tully, M., Wingfield, A., & Kahana, M. J. (2006). Temporal associations and prior-list intrusions in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *32*(4), 792–804. https://doi.org/10.1037/0278-7393.32.4.792",
+   "description": "Experiment 2, older adults: free recall of lists with items repeated across lists. 42 subjects, 14 lists per subject (588 lists in all), list length 20; items stored as codes; recall times: yes."
+  },
+  "ZaroEtal06-exp2-young": {
+   "file": "behavioral/ZaroEtal06-exp2-young.egg",
+   "sha256": "7a66e3eaccf25129b17638fd0a4cf826a18c51b1afccbbf061b061e7563ff755",
+   "size": 248473,
+   "doi": "10.1037/0278-7393.32.4.792",
+   "citation": "Zaromb, F. M., Howard, M. W., Dolan, E. D., Sirotin, Y. B., Tully, M., Wingfield, A., & Kahana, M. J. (2006). Temporal associations and prior-list intrusions in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *32*(4), 792–804. https://doi.org/10.1037/0278-7393.32.4.792",
+   "description": "Experiment 2, young adults: free recall of lists with items repeated across lists. 63 subjects, 14 lists per subject (882 lists in all), list length 20; items stored as codes; recall times: yes."
+  },
+  "ZaroEtal06-exp3": {
+   "file": "behavioral/ZaroEtal06-exp3.egg",
+   "sha256": "60c20cabadcf2230ec257160f08f2f872e20081b24ea86b70f696ca15c817771",
+   "size": 571914,
+   "doi": "10.1037/0278-7393.32.4.792",
+   "citation": "Zaromb, F. M., Howard, M. W., Dolan, E. D., Sirotin, Y. B., Tully, M., Wingfield, A., & Kahana, M. J. (2006). Temporal associations and prior-list intrusions in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *32*(4), 792–804. https://doi.org/10.1037/0278-7393.32.4.792",
+   "description": "Experiment 3: free recall of lists with items repeated across lists. 28 subjects, 56 lists per subject (1568 lists in all), list length 20; items stored as codes; recall times: yes."
+  }
+ }
+}

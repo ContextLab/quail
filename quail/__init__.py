@@ -9,6 +9,7 @@ from .decode_speech import decode_speech
 from .fingerprint import Fingerprint, OptimalPresenter
 from .distance import *
 from ._lazy import set_autoinstall
+from . import datasets
 
 
 __version__ = version('quail')

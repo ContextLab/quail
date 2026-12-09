@@ -59,7 +59,7 @@ dependencies = { file = ["requirements.txt"] }
 include = ["quail*"]
 
 [tool.setuptools.package-data]
-"quail.data" = ["*.egg", "*.csv", "*.md"]
+"quail.data" = ["*.egg", "*.csv", "*.md", "*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
