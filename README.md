@@ -27,12 +27,6 @@ The toolbox name is inspired by Douglas Quail, the main character from the Phili
 
 Work through the [tutorials](https://cdl-quail.readthedocs.io/en/latest/tutorial.html): they are Jupyter notebooks, and each can be opened in Google Colab with the badge at its top.
 
-<!-- Click the badge to launch a binder instance with example uses:
-
-[![Binder](http://mybinder.org/badge.svg)](http://mybinder.org:/repo/contextlab/quail-example-notebooks)
-
-or -->
-
 <h2>Installation</h2>
 
 quail needs Python 3.10 or later. To install quail in the recommended way, run:

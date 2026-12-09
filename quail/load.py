@@ -23,9 +23,8 @@ EXAMPLE_DATASETS = ['automatic', 'manual', 'naturalistic', 'frfr']
 # former example datasets, now hosted (see quail.datasets)
 MOVED_DATASETS = {
     'cmr': "quail.datasets.load_dataset('PolyEtal09b')",
-    'murd62': ("quail.datasets.load_dataset(name) with name 'Murd62a-ll10pr2', 'Murd62a-ll15pr2', "
-               "'Murd62a-ll20pr2', 'Murd62a-ll20pr1', 'Murd62a-ll30pr1' or 'Murd62a-ll40pr1' "
-               "(one dataset per condition)"),
+    'murd62': ("quail.datasets.load_dataset('Murd62a') (the six conditions in one egg; "
+               "egg.meta['condition'] gives the condition of each subject)"),
 }
 
 # first bytes of an HDF5 file, the format of eggs saved by quail 0.2.x
@@ -953,9 +952,9 @@ def load_example_data(dataset='automatic'):
     (Murdock, 1962) are no longer bundled. These and more free-recall datasets are hosted
     at https://huggingface.co/datasets/contextlab/data; load them with
     `quail.datasets.load_dataset(name)` (all names: `quail.datasets.list_datasets()`).
-    'cmr' is now `quail.datasets.load_dataset('PolyEtal09b')`, and the six conditions of
-    'murd62' are 'Murd62a-ll10pr2', 'Murd62a-ll15pr2', 'Murd62a-ll20pr2',
-    'Murd62a-ll20pr1', 'Murd62a-ll30pr1' and 'Murd62a-ll40pr1'.
+    'cmr' is now `quail.datasets.load_dataset('PolyEtal09b')`, and 'murd62' is
+    `quail.datasets.load_dataset('Murd62a')` (the six conditions in one egg;
+    `egg.meta['condition']` gives the condition of each subject).
 
     The frfr example data is the data of Manning, Whitaker, Fitzpatrick, Lee, Frantz,
     Bollinger, Romanova, Field & Heusser (2023), "Feature and order manipulations in a free

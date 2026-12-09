@@ -398,8 +398,8 @@ def _polyn2011(raw, cued):
                 cat = rec_cat[i, j]
                 r['feats']['category'] = str(cat) if isinstance(cat, str) and cat else None
     notes = ['README: rec_task "1 = uncategorized list, free recall 2 = categorized list, free recall '
-             '3 = categorized list, recall-by-category". The archive is split into two eggs: '
-             'polyn2011_fr (rec_task 1 and 2) and polyn2011_cued (rec_task 3).',
+             '3 = categorized list, recall-by-category". The lists of rec_task 1 and 2 (free recall) '
+             'and of rec_task 3 (recall by category) are read separately.',
              "Item feature 'category' is the category of each word (pres_cat); for intrusions it is "
              'rec_cat where the file gives one.',
              'Recall times: ms from recall-period onset in the file, seconds here.',

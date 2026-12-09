@@ -40,16 +40,10 @@ def main():
     banner()
 
 
-MURDOCK = {'LL10-2s': 'Murd62a-ll10pr2', 'LL15-2s': 'Murd62a-ll15pr2',
-           'LL20-1s': 'Murd62a-ll20pr1', 'LL20-2s': 'Murd62a-ll20pr2',
-           'LL30-1s': 'Murd62a-ll30pr1', 'LL40-1s': 'Murd62a-ll40pr1'}
-
-
 def banner():
     """The PFR, lag-CRP and SPC figure of docs/tutorial/murdock_1962.ipynb."""
-    eggs = {condition: quail.datasets.load_dataset(name) for condition, name in MURDOCK.items()}
-    egg = quail.stack_eggs(list(eggs.values()))
-    subjgroup = [condition for condition, e in eggs.items() for _ in range(e.n_subjects)]
+    egg = quail.datasets.load_dataset('Murd62a')
+    subjgroup = egg.meta['condition']
     listgroup = ['average'] * egg.n_lists
 
     fig, axes = plt.subplots(1, 3, figsize=(10.2, 3.2), layout='constrained')

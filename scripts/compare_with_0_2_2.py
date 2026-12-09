@@ -215,20 +215,20 @@ def synthetic_eggs(quail):
     }
 
 
-MURDOCK = ['Murd62a-ll10pr2', 'Murd62a-ll15pr2', 'Murd62a-ll20pr1',
-           'Murd62a-ll20pr2', 'Murd62a-ll30pr1', 'Murd62a-ll40pr1']
 
 
 def export_items(quail, path):
     out = {}
-    eggs = [quail.datasets.load_dataset(name).crack(
-        subjects=list(range(MURD62_SUBJECTS_PER_CONDITION))) for name in MURDOCK]
-    egg = quail.stack_eggs(eggs)
+    egg = quail.datasets.load_dataset('Murd62a')
+    conditions = egg.meta['condition']
+    keep = [i for i, c in enumerate(conditions)
+            if conditions[:i].count(c) < MURD62_SUBJECTS_PER_CONDITION]
+    egg = egg.crack(subjects=keep)
     subjects = list(dict.fromkeys(i[0] for i in egg.pres.index))
     out['Murdock subset'] = _export(egg, subjects)
     out['Murdock subset']['note'] = (
-        'first %d subjects of each of the hosted Murdock (1962) conditions %s'
-        % (MURD62_SUBJECTS_PER_CONDITION, ', '.join(MURDOCK)))
+        'first %d subjects of each of the six conditions of the hosted Murdock (1962) '
+        'dataset Murd62a' % MURD62_SUBJECTS_PER_CONDITION)
     egg = quail.datasets.load_dataset('PolyEtal09b')
     subjects = list(dict.fromkeys(i[0] for i in egg.pres.index))
     out['PolyEtal09b subset'] = _export(egg, subjects[:CMR_SUBJECTS])

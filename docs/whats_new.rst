@@ -83,14 +83,20 @@ Example data
   computed with quail 0.2.0 (lag +1: .178); the standard lag-CRP definition
   of 0.3.0 (see "Lag-CRP: which transitions count" below) gives .248 on the
   same data.
+- Hosted datasets: :mod:`quail.datasets` downloads free recall datasets
+  from the Hugging Face repository ``contextlab/data``, one dataset per
+  study, named by the citation key of its paper (16 studies converted from
+  the data archive of the University of Pennsylvania Computational Memory
+  Lab; see :doc:`datasets`). A study with several conditions is one egg:
+  ``egg.meta['condition']`` gives the condition of each subject and
+  ``egg.meta['listgroup']`` the condition of each list where conditions
+  varied within subjects.
 - ``quail.load_example_data('cmr')`` and ``quail.load_example_data('murd62')``
   raise an error that names their replacements: these data are now
-  downloaded with ``quail.datasets`` from the Hugging Face repository
-  ``contextlab/data``, as ``quail.datasets.load_dataset('PolyEtal09b')``
-  (Polyn, Norman & Kahana, 2009) and as six datasets, one per condition, for
-  Murdock (1962): ``Murd62a-ll10pr2``, ``Murd62a-ll15pr2``,
-  ``Murd62a-ll20pr1``, ``Murd62a-ll20pr2``, ``Murd62a-ll30pr1`` and
-  ``Murd62a-ll40pr1``. The hosted Murdock data keep intrusions as
+  downloaded with ``quail.datasets``, as
+  ``quail.datasets.load_dataset('PolyEtal09b')`` (Polyn, Norman & Kahana,
+  2009) and ``quail.datasets.load_dataset('Murd62a')`` (Murdock, 1962; the
+  six conditions in one egg). The hosted Murdock data keep intrusions as
   intrusions; the former ``murd62`` egg had turned some of them into
   recalls of the last item of the list.
 - ``quail.load_example_data('frfr')`` was rebuilt from the data of
@@ -127,7 +133,7 @@ Plotting
 Loading and installing
 ~~~~~~~~~~~~~~~~~~~~~~
 
-- :func:`quail.load`, :func:`quail.load_egg` and :func:`quail.load_fegg` read
+- :func:`quail.load` and :func:`quail.load_egg` read
   eggs and fried eggs saved by quail 0.2.x (HDF5 files) through h5py; deepdish
   is not needed (#128). See :doc:`tutorial/legacy_eggs`.
 - Saved fried eggs (``.fegg``) hold plain arrays and lists, not a pickled
@@ -159,7 +165,7 @@ Fixed bugs
 - :meth:`quail.Egg.info` says "stimuli" instead of "words" (#105).
 - ``quail.load('naturalistic')`` returned ``None``; ``quail.load`` now also
   accepts file names without the ``.egg`` or ``.fegg`` extension.
-- ``load_fegg`` failed with its default arguments.
+- Loading a fried egg with ``quail.load`` failed with the default arguments.
 - ``analyze(..., listgroup=[1, 2])`` with one flat list of labels raised a
   ``TypeError``, and labels given as strings were split into characters.
 - ``features='category'`` (one name as a string) was read as a list of
@@ -219,10 +225,8 @@ recalled words as ``automatic``, in both versions, and give the same values.
 quail 0.2.2 comes with the ``automatic``, ``manual`` and ``naturalistic``
 example data only. Where a row names the Murdock subset, both versions
 analyzed an egg made from the presented and recalled words of the first two
-subjects of each of the six Murdock (1962) conditions hosted for
-``quail.datasets`` (``Murd62a-ll10pr2``, ``Murd62a-ll15pr2``,
-``Murd62a-ll20pr1``, ``Murd62a-ll20pr2``, ``Murd62a-ll30pr1`` and
-``Murd62a-ll40pr1``; 12 subjects, 960 lists of 10, 15, 20, 30 and 40 items,
+subjects of each of the six Murdock (1962) conditions of the dataset
+``Murd62a`` hosted for ``quail.datasets`` (12 subjects, 960 lists of 10, 15, 20, 30 and 40 items,
 one of them empty because a subject studied 79 lists). Rows named "one list" are for an egg with one
 list of the eight items a to h and the recalls given in the row; x is a
 response that is not on the list.

@@ -1,9 +1,12 @@
 """Download free-recall datasets hosted in the Hugging Face dataset repository
 ``contextlab/data``.
 
-The repository holds quail eggs in ``behavioral/<name>.egg``.  Dataset names
-are citation keys of the Context Lab bibliography, plus a short label when one
-paper has several datasets (for example ``'HowaKaha99-exp1-immediate'``).
+The repository holds quail eggs in ``behavioral/<name>.egg``, one per study.
+Dataset names are citation keys of the Context Lab bibliography (for example
+``'Murd62a'``).  In a study with several conditions, ``egg.meta['condition']``
+gives the condition of each subject (between-subject conditions) and
+``egg.meta['listgroup']`` the condition of each list of each subject
+(within-subject conditions).
 
     >>> import quail
     >>> quail.datasets.list_datasets()                    # doctest: +SKIP
@@ -182,7 +185,7 @@ def load_dataset(name, revision=None):
     Parameters
     ----------
     name : str
-        Dataset name, e.g. ``'PolyEtal09b'`` or ``'Murd62a-ll20pr1'``; see
+        Dataset name, e.g. ``'PolyEtal09b'`` or ``'Murd62a'``; see
         ``list_datasets()`` and ``dataset_info(name)``.
     revision : str
         Revision of ``contextlab/data`` (default: ``quail.datasets.REVISION``).

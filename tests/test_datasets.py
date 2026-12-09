@@ -219,7 +219,7 @@ def test_default_cache_dir(monkeypatch):
 def test_old_example_names_point_to_the_hosted_data():
     with pytest.raises(ValueError, match=r"load_dataset\('PolyEtal09b'\)"):
         quail.load_example_data('cmr')
-    with pytest.raises(ValueError, match='Murd62a-ll10pr2'):
+    with pytest.raises(ValueError, match=r"load_dataset\('Murd62a'\)"):
         quail.load_example_data('murd62')
 
 
@@ -234,8 +234,10 @@ hf = pytest.mark.skipif(os.environ.get('QUAIL_TEST_HF') != '1',
 def test_hf_load(tmp_path, monkeypatch):
     monkeypatch.delenv('QUAIL_DATA_URL', raising=False)
     monkeypatch.setenv('QUAIL_DATA_DIR', str(tmp_path))
-    egg = datasets.load_dataset('Murd62a-ll10pr2')
-    assert egg.n_subjects == 15 and egg.list_length == 10
+    egg = datasets.load_dataset('Murd62a')
+    assert egg.n_subjects == 90 and egg.list_length == 40
+    assert egg.meta['list_length'] == [10, 15, 20, 30, 40]
+    assert [egg.meta['condition'].count(c) for c in dict.fromkeys(egg.meta['condition'])] == [15] * 6
     egg = datasets.load_dataset('PolyEtal09b')
     assert egg.n_subjects == 45 and egg.list_length == 24
     assert egg.meta['name'] == 'PolyEtal09b'

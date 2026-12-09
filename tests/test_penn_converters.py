@@ -387,7 +387,7 @@ def test_murdock_meta_counts_recoded_codes():
         pytest.skip('QUAIL_PENN_RAW is not set or has no folder LohnKaha14b')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        egg, trials, repeat_codes = convert_all.convert('Murd62a-ll30pr1', RAW)
+        egg, trials, repeat_codes = convert_all.convert_part('Murd62a-ll30pr1', RAW)
     assert egg.meta['recoded_codes'] == {'past_list_end': 0, 'undefined': 0}
     assert all('source_code' in r for t in trials for r in [x['extra'] for x in t['resp']])
 
@@ -398,16 +398,50 @@ def test_save_and_reload(tmp_path):
     assert size > 0
 
 
+NAME = r'[A-Z][a-z]{3}([A-Z][a-z]{3}|Etal)?\d{2}[a-z]?'
+
+
 def test_every_egg_names_a_catalogd_archive():
     assert len(specs.EGGS) == len(set(specs.EGGS))
-    for name, (archive, experiment, family, loader) in specs.EGGS.items():
-        # <cdl.bib key>[-<lower-case label>], e.g. HowaKaha99-exp1-immediate
-        assert re.fullmatch(r'[A-Z][a-z]{3}([A-Z][a-z]{3}|Etal)?\d{2}[a-z]?(-[a-z0-9]+)*', name), name
-        assert archive in ARCHIVES and family in specs.REPEAT_CODES and callable(loader)
+    for name, (archive, experiment) in specs.EGGS.items():
+        # one egg per study, named by its cdl.bib key
+        assert re.fullmatch(NAME, name), name
+        assert archive in ARCHIVES and experiment
         src = ARCHIVES[archive]
         assert len(src['sha256']) == 64 and src['source_url'].startswith('http://web.archive.org/')
+    for part, (archive, experiment, family, loader) in specs.PARTS.items():
+        # <cdl.bib key>[-<lower-case label>], e.g. HowaKaha99-exp1-immediate
+        assert re.fullmatch(NAME + r'(-[a-z0-9]+)*', part), part
+        assert archive in ARCHIVES and family in specs.REPEAT_CODES and callable(loader)
     for archive, experiment, reason in specs.SKIPPED:
         assert archive in ARCHIVES and reason
+
+
+def test_every_part_is_converted_once():
+    """Each part of the archive is in exactly one egg: alone (the egg has its name) or as
+    a part of a study; the parts of a study come from one archive and have labels."""
+    used = []
+    for name in specs.EGGS:
+        if name in specs.STUDIES:
+            study = specs.STUDIES[name]
+            assert study['design'] in ('between', 'within', 'mixed') and study['evidence']
+            parts = [p for p, _, _ in study['parts']]
+            assert len(parts) > 1 and all(p.startswith(name + '-') for p in parts)
+            assert {specs.PARTS[p][0] for p in parts} == {specs.EGGS[name][0]}
+            conditions = [c for _, c, _ in study['parts']]
+            groups = [g for _, _, g in study['parts']]
+            assert all(c is None or re.fullmatch(r'[a-z0-9-]+', c) for c in conditions)
+            assert all(g is None or callable(g) or re.fullmatch(r'[a-z0-9-]+', g) for g in groups)
+            # between: different condition labels; within: the same, with list groups
+            between = len(set(conditions)) > 1
+            within = any(g is not None for g in groups)
+            assert study['design'] == {(True, False): 'between', (False, True): 'within',
+                                       (True, True): 'mixed'}[(between, within)]
+            used += parts
+        else:
+            used.append(name)
+    assert sorted(used) == sorted(specs.PARTS)
+    assert len(specs.EGGS) == 16
 
 
 # real datasets -------------------------------------------------------------------
@@ -430,6 +464,10 @@ EXPECTED = {
     'GoloEtal08-young': dict(subjects=36, max_lists=80, trials=2880, ll=10, intrusions=1799, repeats=None, times=True),
     # positions only (Murdock 1962)
     'Murd62a-ll20pr1': dict(subjects=15, max_lists=80, trials=1200, ll=20, intrusions=926, repeats=None, times=False),
+    # one egg for the six conditions (15 subjects each, 80 lists; one subject of LL 15 has 79)
+    'Murd62a': dict(subjects=90, max_lists=80, trials=7199, ll=[10, 15, 20, 30, 40], intrusions=None, repeats=None, times=False),
+    # the four groups of the two experiments (31 + 28 + 25 + 25 subjects)
+    'KahaEtal02': dict(subjects=109, max_lists=33, trials=None, ll=10, intrusions=None, repeats=None, times=True),
 }
 
 
@@ -438,12 +476,14 @@ def converted(request):
     name = request.param
     if not RAW:
         pytest.skip('QUAIL_PENN_RAW is not set')
-    archive = specs.EGGS[name][0]
+    # an egg of specs.EGGS, or one part of a study converted on its own
+    archive = (specs.EGGS.get(name) or specs.PARTS[name])[0]
     if not os.path.isdir(os.path.join(RAW, archive)):
         pytest.skip('no folder %s in QUAIL_PENN_RAW' % archive)
+    convert = convert_all.convert if name in specs.EGGS else convert_all.convert_part
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        egg, trials, repeat_codes = convert_all.convert(name, RAW)
+        egg, trials, repeat_codes = convert(name, RAW)
         result = common.validate(egg, trials, repeat_codes)
     return name, egg, trials, repeat_codes, result
 
@@ -453,8 +493,11 @@ def test_counts_match_the_catalog(converted):
     want = EXPECTED[name]
     assert egg.n_subjects == result['n_subjects'] == want['subjects']
     assert egg.n_lists == max(result['n_lists']) == want['max_lists']
-    assert result['n_trials'] == len(trials) == want['trials']
-    assert egg.list_length == want['ll'] and result['list_lengths'] == [want['ll']]
+    assert result['n_trials'] == len(trials)
+    if want['trials'] is not None:
+        assert len(trials) == want['trials']
+    lengths = want['ll'] if isinstance(want['ll'], list) else [want['ll']]
+    assert egg.list_length == max(lengths) and result['list_lengths'] == lengths
     assert egg.meta['n_subjects'] == want['subjects'] and egg.meta['list_length'] == want['ll']
     if want['intrusions'] is not None:
         assert result['n_intrusions'] == want['intrusions']
@@ -466,11 +509,14 @@ def test_accuracy_and_spc_match_the_raw_recall_codes(converted):
     name, egg, trials, repeat_codes, result = converted
     # computed here once more, straight from the raw codes, list by list (in
     # the order of the egg: subjects in order of first appearance)
+    # (positions past the end of a shorter list are NaN in an egg of several list lengths)
+    width = max(t['n_pos'] for t in trials)
     acc, spc = [], []
     for t in (t for sub in common.group_by_subject(trials)[1] for t in sub):
         hit = {x for x in t['raw'] if x > 0}
         acc.append(len(hit) / t['n_pos'])
-        spc.append([1.0 if p + 1 in hit else 0.0 for p in range(t['n_pos'])])
+        spc.append([(1.0 if p + 1 in hit else 0.0) if p < t['n_pos'] else np.nan
+                    for p in range(width)])
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         got_acc = egg.analyze('accuracy').get_data().values.ravel()
@@ -480,7 +526,8 @@ def test_accuracy_and_spc_match_the_raw_recall_codes(converted):
     assert abs(got_acc[keep].mean() - np.mean(acc)) < 1e-9
     np.testing.assert_allclose(got_acc[keep], acc, atol=1e-9, rtol=0)
     np.testing.assert_allclose(got_spc[keep], np.array(spc), atol=1e-9, rtol=0)
-    np.testing.assert_allclose(got_spc[keep].mean(axis=0), np.mean(spc, axis=0), atol=1e-9, rtol=0)
+    np.testing.assert_allclose(np.nanmean(got_spc[keep], axis=0), np.nanmean(spc, axis=0),
+                               atol=1e-9, rtol=0)
     assert abs(result['accuracy'] - np.mean(acc)) < 1e-9
 
 
@@ -504,7 +551,7 @@ def test_intrusions_and_repeats_match_the_raw_recall_codes(converted):
 def test_meta_and_times(converted):
     name, egg, trials, repeat_codes, result = converted
     meta = egg.meta
-    archive = specs.EGGS[name][0]
+    archive = (specs.EGGS.get(name) or specs.PARTS[name])[0]
     assert meta['name'] == name and meta['archive'] == archive
     for key in ('citation', 'source_url', 'wayback_timestamp', 'sha256'):
         assert meta[key] == ARCHIVES[archive][key]
@@ -531,6 +578,99 @@ def test_egg_survives_save_and_load(converted, tmp_path):
     back = quail.load_egg(path)
     assert (back.n_subjects, back.n_lists, back.list_length) == \
         (egg.n_subjects, egg.n_lists, egg.list_length)
+
+
+ANALYSES = ['spc', 'pfr', 'lagcrp', 'accuracy']
+
+
+def _compare_rows(got, want, what):
+    """A row of the combined egg against the same row of a part.  Columns the part does
+    not have (positions or lags past the end of its shorter lists) must be NaN."""
+    got = got.astype(float)
+    want = want.astype(float)
+    np.testing.assert_allclose(got[want.index].values, want.values, atol=1e-12, rtol=0,
+                               equal_nan=True, err_msg=what)
+    extra = [k for k in got.index if k not in want.index]
+    assert np.isnan(got[extra].values).all(), what
+
+
+@pytest.mark.parametrize('study', sorted(specs.STUDIES))
+def test_combined_egg_equals_its_parts(study):
+    """The egg of a study gives, for each condition, the results of the egg of that
+    condition alone (converted by the same code): grouped by meta['condition'] (all
+    subjects of a condition, and every subject), and by meta['listgroup'] (every subject)."""
+    if not RAW:
+        pytest.skip('QUAIL_PENN_RAW is not set')
+    archive = specs.EGGS[study][0]
+    if not os.path.isdir(os.path.join(RAW, archive)):
+        pytest.skip('no folder %s in QUAIL_PENN_RAW' % archive)
+    parts = specs.STUDIES[study]['parts']
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        egg, trials, repeat_codes = convert_all.convert(study, RAW)
+        common.validate(egg, trials, repeat_codes)
+        meta = egg.meta
+        conditions = meta.get('condition')
+        listgroups = meta.get('listgroup')
+        assert (conditions is not None) == any(c is not None for _, c, _ in parts)
+        assert (listgroups is not None) == any(g is not None for _, _, g in parts)
+        if conditions is not None:
+            assert len(conditions) == egg.n_subjects
+        if listgroups is not None:
+            assert len(listgroups) == egg.n_subjects
+            assert all(len(row) == egg.n_lists for row in listgroups)
+            assert [sum(x is not None for x in row) for row in listgroups] == \
+                [len(l) for l in meta['lists']]
+        # subject of the combined egg of (condition, subject label of the files)
+        where = {(None if conditions is None else conditions[i], meta['subjects'][i]): i
+                 for i in range(egg.n_subjects)}
+        assert len(where) == egg.n_subjects
+        everything = ['all'] * egg.n_lists
+
+        # part of each list group label
+        fixed = {g: p for p, _, g in parts if isinstance(g, str)}
+        computed = [p for p, _, g in parts if callable(g)]
+
+        def part_of(label):
+            return None if label is None else fixed.get(label) or computed[0]
+
+        by_subject = {}
+        if listgroups is not None:
+            nested = [[part_of(x) for x in row] for row in listgroups]
+            for a in ANALYSES:
+                by_subject[a] = egg.analyze(a, listgroup=nested).get_data()
+        else:
+            for a in ANALYSES:
+                by_subject[a] = egg.analyze(a, listgroup=everything).get_data()
+        by_condition = {}
+        if conditions is not None and listgroups is None:
+            for a in ANALYSES:
+                by_condition[a] = egg.analyze(a, subjgroup=conditions,
+                                              listgroup=everything).get_data()
+
+        n_compared = 0
+        for part, condition, group in parts:
+            pegg, _, _ = convert_all.convert_part(part, RAW)
+            for a in ANALYSES:
+                alone = pegg.analyze(a, listgroup=['all'] * pegg.n_lists).get_data()
+                for j, label in enumerate(pegg.meta['subjects']):
+                    i = where[(condition, label)]
+                    lst = part if listgroups is not None else 'all'
+                    _compare_rows(by_subject[a].loc[(i, lst)], alone.iloc[j],
+                                  '%s %s subject %s' % (part, a, label))
+                    n_compared += 1
+                if a in by_condition:
+                    pooled = pegg.analyze(a, subjgroup=['c'] * pegg.n_subjects,
+                                          listgroup=['all'] * pegg.n_lists).get_data()
+                    _compare_rows(by_condition[a].loc[(condition, 'all')], pooled.iloc[0],
+                                  '%s %s condition %s' % (part, a, condition))
+            # the same lists, in the same order within each part
+            mine = [i for i in range(egg.n_subjects) if
+                    (None if conditions is None else conditions[i]) == condition]
+            assert sum(len(l) for l in pegg.meta['lists']) == sum(
+                1 for i in mine for k, info in enumerate(meta['lists'][i])
+                if listgroups is None or part_of(listgroups[i][k]) == part)
+        assert n_compared > 0
 
 
 def test_conversion_is_deterministic(tmp_path):

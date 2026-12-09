@@ -29,7 +29,7 @@ read the files (`scipy.io.loadmat` for `.mat`, which are all MATLAB v5, and plai
 ## Running
 
     python scripts/penn/convert_all.py --raw <raw> --out <dir>            # everything (about 3 min)
-    python scripts/penn/convert_all.py --raw <raw> --out <dir> --only PolyEtal09b MillEtal13
+    python scripts/penn/convert_all.py --raw <raw> --out <dir> --only PolyEtal09b Murd62a
     python scripts/penn/plot_checks.py --eggs <dir> --out check.png [--only NAME ...] [--by KEY]
 
 `convert_all.py` writes `<dir>/<name>.egg` and `<dir>/eggs.json` (egg name -> archive, experiment,
@@ -75,9 +75,22 @@ real files; the end-to-end tests need the data:
 
 ## What an egg holds
 
-- One egg per experiment (or per group/condition file where those are between-subject), named
-  `<cdl.bib key>[-<label>]`: the citation key of the source paper in the Context Lab
-  bibliography (cdl.bib), plus a short lower-case label when one paper has several datasets.
+- One egg per study, named by the citation key of the source paper in the Context Lab
+  bibliography (cdl.bib). `specs.PARTS` lists the parts of the archive that are read on their
+  own (a file, a struct, a group of files), named `<cdl.bib key>-<label>`; a study of several
+  parts (`specs.STUDIES`) is one egg built from all of them. Parts that hold different people
+  (between-subject conditions) add subjects, and `meta['condition']` gives the condition of each
+  subject; parts that hold the same people (within-subject conditions) add lists to those
+  subjects, and `meta['listgroup']` gives the condition of each list of each subject (`None` for
+  the empty rows of subjects with fewer lists). `meta['design']` is `between`, `within` or
+  `mixed`, and the first `conversion_notes` say how the archive shows the design (subject
+  identifiers and file organization) and name the parts; the notes of a part are prefixed with
+  its label. Subjects of different between-subject conditions are different subjects of the egg
+  even where their files use the same subject number (`meta['subjects']` keeps the numbers).
+  A study whose conditions have different list lengths (`Murd62a`) has shorter lists padded
+  with empty positions; `meta['list_length']` is then the list of lengths. The tests check that
+  the analyses of the combined egg, grouped by condition and list group, equal those of each part
+  converted alone.
 - `pres`: `{'item': ..., 'temporal': 0-based serial position, ...features}`. Items are words where
   the archive has them, otherwise item codes as strings, otherwise (positions-only data) the
   serial position `'1'..'N'`; `meta['items']` says which (`words`, `codes`, `positions`).
@@ -98,7 +111,8 @@ real files; the end-to-end tests need the data:
   egg file is the same every time it is made.
 - Subjects with fewer lists than others have empty rows at the end (quail pads them); analyses
   give NaN for those rows.
-- `subjgroup`/`listgroup` are not set. To analyze by a list-level field, build a per-subject
+- `egg.subjgroup`/`egg.listgroup` are not set: pass `subjgroup=egg.meta['condition']` or
+  `listgroup=egg.meta['listgroup']` to the analyses. To analyze by another list-level field, build a per-subject
   listgroup from `meta['lists']`, as `plot_checks.py --by` does:
 
       groups = [[str(l['condition']) for l in lists] + ['(no list)'] * (egg.n_lists - len(lists))
@@ -106,32 +120,32 @@ real files; the end-to-end tests need the data:
       egg.analyze('spc', listgroup=groups)
 
 - Some eggs mix kinds of lists that should not be averaged together: `KleiEtal05` (two free-recall
-  conditions and serial recall, 5 study-test attempts per list), `GoloEtal08-*` (free and serial
-  recall, practice lists included), `HowaKaha99-exp2` (4 distractor conditions), `HowaEtal07a`
+  conditions and serial recall, 5 study-test attempts per list), `GoloEtal08` (free and serial
+  recall, practice lists included), `HowaKaha99` (Exp. 2: 4 distractor conditions), `HowaEtal07a`
   (lists with a twice-presented word), `PolyEtal09b` (practice lists included, flagged in
-  `meta['lists']`), `LohnEtal15-efr` (rejected responses are in the recall sequence, flagged by
+  `meta['lists']`), `LohnEtal15` (condition `efr`: rejected responses are in the recall sequence, flagged by
   `rejected`).
 
 ## Eggs
 
-|egg|archive|experiment|
-|-|-|-|
-|`HealKaha16-young`, `HealKaha16-older`|HealKaha15|PEERS younger / older adults|
-|`LohnEtal15-ifr`, `LohnEtal15-efr`|LohnEtal15|PEERS immediate / externalized free recall (L13)|
-|`HealEtal14a`|HealEtal14|PEERS sessions 1-14|
-|`HealKaha14`|HealKaha14|PEERS sessions 1-7|
-|`MillEtal13`|MillEtal12a|items delivered in a virtual town|
-|`PolyEtal11-fr`, `PolyEtal11-cued`|PolyEtal11|categorized lists: free recall / recall by category|
-|`PolyEtal09b`|PolyEtal09|size/animacy encoding tasks (Psychological Review CMR paper)|
-|`PolyEtal09a`|PolyEtalTulv|encoding tasks (Neuropsychologia paper; undocumented file)|
-|`KleiEtal05`|KleiEtal05|multi-trial free recall and serial recall|
-|`HowaKaha99-exp1-immediate`, `HowaKaha99-exp1-delayed`, `HowaKaha99-exp2`|HowaKaha99|immediate, delayed, continuous-distractor free recall|
-|`KahaEtal02-exp1-young`, `-exp1-older`, `-exp2-young`, `-exp2-older`|KahaEtal02|immediate (Exp. 1) and delayed (Exp. 2) free recall|
-|`HowaEtal07a`|HowaEtal07|lists with a repeated word|
-|`ZaroEtal06-exp1`, `-exp2-young`, `-exp2-older`, `-exp3`|ZaroEtal06|items repeated across lists|
-|`GoloEtal08-young`, `GoloEtal08-older`|GoloEtal08|free and serial recall|
-|`LohnKaha14`|LohnKaha14b|PEERS sessions 9-16, positions only|
-|`Murd62a-ll10pr2`, `-ll15pr2`, `-ll20pr2`, `-ll20pr1`, `-ll30pr1`, `-ll40pr1`|LohnKaha14b|the six conditions of Murdock (1962), positions only|
+|egg|archive|experiment|conditions (design)|
+|-|-|-|-|
+|`HealKaha16`|HealKaha15|PEERS younger and older adults|`young`, `older` (between)|
+|`LohnEtal15`|LohnEtal15|PEERS immediate and externalized free recall (L13)|`ifr`, `efr` (between)|
+|`HealEtal14a`|HealEtal14|PEERS sessions 1-14||
+|`HealKaha14`|HealKaha14|PEERS sessions 1-7||
+|`MillEtal13`|MillEtal12a|items delivered in a virtual town||
+|`PolyEtal11`|PolyEtal11|categorized lists: free recall and recall by category|lists `fr`, `cued` (within)|
+|`PolyEtal09b`|PolyEtal09|size/animacy encoding tasks (Psychological Review CMR paper)||
+|`PolyEtal09a`|PolyEtalTulv|encoding tasks (Neuropsychologia paper; undocumented file)||
+|`KleiEtal05`|KleiEtal05|multi-trial free recall and serial recall||
+|`HowaKaha99`|HowaKaha99|immediate, delayed, continuous-distractor free recall|`exp1`, `exp2` (between); lists `immediate`, `delayed`, `ipi0s`, `ipi2s`, `ipi8s`, `ipi16s` (within)|
+|`KahaEtal02`|KahaEtal02|immediate (Exp. 1) and delayed (Exp. 2) free recall|`exp1-young`, `exp1-older`, `exp2-young`, `exp2-older` (between)|
+|`HowaEtal07a`|HowaEtal07|lists with a repeated word||
+|`ZaroEtal06`|ZaroEtal06|items repeated across lists|`exp1`, `exp2-young`, `exp2-older`, `exp3` (between)|
+|`GoloEtal08`|GoloEtal08|free and serial recall|`young`, `older` (between)|
+|`LohnKaha14`|LohnKaha14b|PEERS sessions 9-16, positions only||
+|`Murd62a`|LohnKaha14b|the six conditions of Murdock (1962), positions only|`ll10-2s`, `ll15-2s`, `ll20-2s`, `ll20-1s`, `ll30-1s`, `ll40-1s` (between)|
 
 The archive column is the archive's folder name on the Penn page, which is not always the cdl.bib
 key. The citation of each egg is `meta['citation']` (= `archives.py`, as the archive page gives

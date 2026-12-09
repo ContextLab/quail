@@ -27,6 +27,9 @@ A trial is a dict:
               as a list of ints: positive = serial position; `repeat_codes`
               mark repeats; every other value is an intrusion.
     n_pos   : number of serial positions (list length) of this trial
+    key     : (optional) what identifies the subject when the subject labels of
+              the raw data are not unique across the parts of a study (see
+              specs.STUDIES); default: subject
 """
 import math
 import os
@@ -45,14 +48,16 @@ def response(pos=None, item=None, kind='correct', lag=None, time=NAN,
 
 
 def group_by_subject(trials):
-    """trials -> (subject labels in order of first appearance, lists of trials)"""
+    """trials -> (subject labels in order of first appearance, lists of trials).  Subjects
+    are told apart by trial['key'] where trials have one, else by trial['subject']."""
     order, by = [], {}
     for t in trials:
-        if t['subject'] not in by:
-            by[t['subject']] = []
-            order.append(t['subject'])
-        by[t['subject']].append(t)
-    return order, [by[s] for s in order]
+        k = t.get('key', t['subject'])
+        if k not in by:
+            by[k] = []
+            order.append(k)
+        by[k].append(t)
+    return [by[k][0]['subject'] for k in order], [by[k] for k in order]
 
 
 def _plain(x):
@@ -89,7 +94,7 @@ def build_egg(trials, meta, list_features=(), with_times=None, date_created=None
     for sub in grouped:
         p_sub, r_sub, o_sub, l_sub = [], [], [], []
         for t in sub:
-            shared = {k: _plain(t['info'][k]) for k in list_features}
+            shared = {k: _plain(t['info'].get(k)) for k in list_features}
             p_list = []
             for i, item in enumerate(t['pres']):
                 d = {'item': str(item['item']), 'temporal': i}

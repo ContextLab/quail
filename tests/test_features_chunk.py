@@ -27,8 +27,8 @@ def assert_same_egg(a, b):
 
 @pytest.mark.parametrize('dataset', ['automatic', 'naturalistic', 'murdock'])
 def test_chunk_equals_crack_on_example_data(dataset):
-    # 'murdock': the test subsets of the six hosted Murdock (1962) conditions,
-    # stacked (lists of 10 to 40 words)
+    # 'murdock': the test subset of the hosted Murdock (1962) dataset 'Murd62a'
+    # (two subjects of each of its six conditions; lists of 10 to 40 words)
     egg = (murdock_subset() if dataset == 'murdock'
            else quail.load_example_data(dataset))
     subjects = egg.pres.index.levels[0].tolist()

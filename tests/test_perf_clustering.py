@@ -184,7 +184,7 @@ def test_best_match_naturalistic_permuted(naturalistic):
 
 def test_temporal_murdock_three_subjects():
     # one subject each of the hosted Murdock (1962) conditions with lists of
-    # 10, 20 and 40 words (test subsets, stacked)
+    # 10, 20 and 40 words (test subset of 'Murd62a')
     egg = murdock_subset().crack(subjects=[0, 4, 10])
     fast, ref = both(egg, ['temporal'])
     assert fast.shape[0] == len(egg.pres) and np.isfinite(ref).sum() > 100

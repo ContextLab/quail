@@ -3,7 +3,8 @@
 The Hugging Face dataset repository `contextlab/data` (`README.md`, `index.md`, `index.json`,
 `behavioral/<name>.egg`) is built by two scripts of this repository:
 
-1. `scripts/penn/convert_all.py` converts the Penn archive files to eggs,
+1. `scripts/penn/convert_all.py` converts the Penn archive files to eggs, one per study
+   (`scripts/penn/specs.py`, `EGGS`; a study of several conditions is one egg, see `README.md`),
 2. `scripts/build_hf_dataset.py` copies the eggs and writes the index files and the card.
 
 Every output file depends only on the archive files, `scripts/penn/sources.json` and the quail

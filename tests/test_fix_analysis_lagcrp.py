@@ -134,7 +134,8 @@ def test_accuracy_uses_each_lists_own_length():
 
 
 def test_accuracy_murdock_matches_direct_count():
-    # test subsets of the six hosted Murdock (1962) conditions, stacked
+    # test subset of the hosted Murdock (1962) dataset 'Murd62a' (two subjects of
+    # each of its six conditions)
     egg = murdock_subset()
     # one subject for each list length in the data set (10 to 40 items)
     n_shown = egg.get_pres_items().notnull().sum(axis=1)

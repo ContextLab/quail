@@ -269,10 +269,9 @@ def _howard_exp1(raw, fname, label):
         blocks, style='lag_only', pres_name=pres_name, resp_name=resp_name,
         info=lambda h: (h[0], dict(session=h[1], trial=h[2], condition=label)), counters=c)
     notes = ['Experiment 1, %s free recall (%s). The same 62 subjects are in Immed.dat and '
-             'Delay.dat; the two conditions are separate eggs (howard1999_exp1_immediate, '
-             'howard1999_exp1_delayed) with the lists in file order. meta["lists"][..]["trial"] is '
+             'Delay.dat; the lists of each file are in file order. meta["lists"][..]["trial"] is '
              'the third header field; it is not in increasing order in the file and is not unique '
-             'within every subject across the two files, so the lists were not re-ordered or merged.'
+             'within every subject across the two files, so the lists were not re-ordered by it.'
              % (label, fname),
              'README gives the header as "Subject trial cumulative_trial" for Experiment 1; the files '
              'have 4 fields: subject, 1, trial, condition (0 in Immed.dat, 1 in Delay.dat).',
@@ -615,8 +614,7 @@ def _zaromb(raw, fname, what):
              '(the unit is not stated); seconds here.',
              '%d list(s) have no recall at all (empty lines 4-7 in the file).' % n_empty,
              'Subject numbers start at 0 in exp1 and exp2 and at 1 in exp3; the young and older '
-             'groups of Experiment 2 are separate files with overlapping subject numbers and are '
-             'separate eggs.']
+             'groups of Experiment 2 are separate files with overlapping subject numbers.']
     return dict(trials=trials, list_features=['session'], notes=notes, items='codes')
 
 
