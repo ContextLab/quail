@@ -78,7 +78,8 @@ jobs:
 
     - name: Import and test outside the source tree
       run: |
-        mkdir run && cp -r tests run/ && cd run
+        # scripts/ holds tools some tests use (it is not part of the package)
+        mkdir run && cp -r tests scripts run/ && cd run
         python -c "import quail; print(quail.__version__); quail.load_example_data()"
         pytest tests/ -v --tb=short
 

@@ -190,7 +190,9 @@ def build(penn, sources_path, out, only=None, quail_eggs=(), commit=None,
         if only is not None and specs[old][0] not in only:
             continue
         new, key, items, ll_text, text = specs[old]
-        src_path = os.path.join(QUAIL_ROOT, 'quail', 'data', old + '.egg')
+        # the eggs bundled with the quail that is imported (the source tree's,
+        # or an installed one when the script runs outside the repository)
+        src_path = os.path.join(os.path.dirname(quail.__file__), 'data', old + '.egg')
         egg = quail.load_egg(src_path)
         apa, doi = citation(sources, key)
         nums = egg_numbers(egg)

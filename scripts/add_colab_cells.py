@@ -24,11 +24,11 @@ GITHUB = 'ContextLab/quail'
 
 #: Where Colab installs quail from: a pip version specifier ('>=0.3.0') or a
 #: git URL ('git+https://github.com/ContextLab/quail@<branch>').
-SOURCE = 'git+https://github.com/ContextLab/quail@release-0.3.0'
+SOURCE = '>=0.3.0'
 
 #: Branch (or tag) of the repository that the badges open and that notebooks
 #: download repository files from.
-REF = 'release-0.3.0'
+REF = 'master'
 
 #: Extras of quail that a notebook needs in Colab
 EXTRAS = {'speech_decoding': 'speech-decoding', 'legacy_eggs': 'legacy'}

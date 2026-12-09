@@ -105,7 +105,7 @@ def test_list_and_load(local):
     assert datasets.list_datasets() == ['ZimaEtal18-automatic', 'ZimaEtal18-manual']
     egg = datasets.load_dataset('ZimaEtal18-automatic')
     assert isinstance(egg, quail.Egg)
-    ref = quail.load_egg(os.path.join(ROOT, 'quail', 'data', 'automatic.egg'))
+    ref = quail.load_egg(os.path.join(os.path.dirname(quail.__file__), 'data', 'automatic.egg'))
     assert egg.n_subjects == ref.n_subjects == 30
     # cells are dicts and {'item': nan} != {'item': nan}, so compare their text
     assert egg.pres.astype(str).equals(ref.pres.astype(str))
@@ -200,7 +200,7 @@ def test_revision_placeholder(monkeypatch, tmp_path):
 
 
 def test_set_revision(tmp_path):
-    src = open(os.path.join(ROOT, 'quail', 'datasets.py')).read()
+    src = open(datasets.__file__).read()
     copy = tmp_path / 'datasets.py'
     copy.write_text(src)
     build_hf_dataset.set_revision('a' * 40, str(copy))
