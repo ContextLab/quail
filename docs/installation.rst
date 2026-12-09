@@ -29,7 +29,7 @@ Face repository `contextlab/data <https://huggingface.co/datasets/contextlab/dat
 (with the Python standard library, so no extra package is needed), checks it
 against a checksum shipped with quail and keeps it in a cache folder (set with
 the environment variable ``QUAIL_DATA_DIR``). :func:`quail.datasets.list_datasets`
-lists their names.
+lists their names, and the :doc:`datasets` page describes them all.
 
 Optional features
 -----------------

@@ -20,7 +20,8 @@ Some key features of Quail are:
 + Example datasets that come with quail, and :mod:`quail.datasets`, which
   downloads further free recall datasets (for example Murdock, 1962, and
   Polyn, Norman & Kahana, 2009) from the Hugging Face repository
-  `contextlab/data <https://huggingface.co/datasets/contextlab/data>`_.
+  `contextlab/data <https://huggingface.co/datasets/contextlab/data>`_
+  (see :doc:`datasets`).
 + Tools for loading data and for transcribing audio recordings of recall with OpenAI Whisper, including word timings.
 
 .. toctree::
@@ -29,6 +30,7 @@ Some key features of Quail are:
 
    installation
    tutorial
+   datasets
    examples
    api
    whats_new
