@@ -98,7 +98,6 @@ axes[2].set_ylim([0, 1])
 
 plt.tight_layout()
 plt.suptitle('Murdock (1962) Free Recall Data', y=1.02, fontsize=14)
-plt.savefig('murdock_analysis.png', dpi=150, bbox_inches='tight')
 plt.show()
 
-print("\nAnalysis complete! Saved plot to murdock_analysis.png")
+print("\nAnalysis complete!")

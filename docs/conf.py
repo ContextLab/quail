@@ -44,7 +44,7 @@ else:
         'seaborn': ('https://seaborn.pydata.org/', None),
     }
 
-exclude_patterns = ['_build', 'issues', 'Thumbs.db', '.DS_Store',
+exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store',
                     '**.ipynb_checkpoints']
 
 html_theme = 'furo'

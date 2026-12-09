@@ -109,7 +109,6 @@ axes[1, 1].set_ylabel('Clustering Score')
 
 plt.tight_layout()
 plt.suptitle('Polyn et al. (2009) CMR Dataset Analysis', y=1.02, fontsize=14)
-plt.savefig('cmr_analysis.png', dpi=150, bbox_inches='tight')
 plt.show()
 
-print("\nAnalysis complete! Saved plot to cmr_analysis.png")
+print("\nAnalysis complete!")
