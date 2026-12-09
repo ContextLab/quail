@@ -19,6 +19,18 @@ This installs quail with its core requirements:
 + joblib>=1.3.0
 + snoozy>=0.1.0
 
+Example data
+------------
+
+Four example datasets (``automatic``, ``manual``, ``naturalistic`` and ``frfr``) are installed with quail and are loaded with
+:func:`quail.load_example_data`. Further datasets are hosted in the Hugging
+Face repository `contextlab/data <https://huggingface.co/datasets/contextlab/data>`_;
+:func:`quail.datasets.load_dataset` downloads one the first time it is used
+(with the Python standard library, so no extra package is needed), checks it
+against a checksum shipped with quail and keeps it in a cache folder (set with
+the environment variable ``QUAIL_DATA_DIR``). :func:`quail.datasets.list_datasets`
+lists their names.
+
 Optional features
 -----------------
 

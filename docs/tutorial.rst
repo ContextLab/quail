@@ -49,8 +49,10 @@ Getting data in
 Example datasets
 ----------------
 
-Quail includes several classic free recall datasets for demonstration and testing.
-These tutorials show how to load and analyze these datasets.
+These tutorials load and analyze classic free recall datasets. The Murdock
+(1962) and Polyn, Norman & Kahana (2009) data are downloaded with
+:mod:`quail.datasets`; the Feature-Rich Free Recall data come with quail
+(``quail.load_example_data('frfr')``).
 
 .. toctree::
    :maxdepth: 1

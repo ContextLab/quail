@@ -11,6 +11,7 @@ New features
 ------------
 
 Recall timing
+~~~~~~~~~~~~~
 
 - An egg can hold recall and presentation times: the ``rec_onsets``,
   ``rec_offsets``, ``pres_onsets`` and ``pres_offsets`` arguments of
@@ -25,6 +26,7 @@ Recall timing
   (#71, #87). :func:`quail.load_transcript` reads such a transcript.
 
 Analyses
+~~~~~~~~
 
 - ``distance=`` in :func:`quail.analyze` takes a name, a function or a
   dictionary feature -> distance, and by default uses the egg's own
@@ -67,6 +69,7 @@ Analyses
   ``Temporal`` values were dropped); otherwise a ``ValueError`` is raised.
 
 Example data
+~~~~~~~~~~~~
 
 - ``quail.load_example_data('naturalistic')`` holds the data of the
   *Sherlock* study of Heusser, Fitzpatrick & Manning (2021, *Nature Human
@@ -102,6 +105,7 @@ Example data
   and with consistent spelling.
 
 Plotting
+~~~~~~~~
 
 - :func:`quail.plot` accepts a list of results (one row of panels) or a nested
   list (a grid of panels), with keyword arguments given per panel (#50, #51).
@@ -121,8 +125,9 @@ Plotting
   translated to ``errorbar=`` with a ``DeprecationWarning``.
 
 Loading and installing
+~~~~~~~~~~~~~~~~~~~~~~
 
-- :func:`quail.load`, :func:`quail.load_egg` and ``quail.load.load_fegg`` read
+- :func:`quail.load`, :func:`quail.load_egg` and :func:`quail.load_fegg` read
   eggs and fried eggs saved by quail 0.2.x (HDF5 files) through h5py; deepdish
   is not needed (#128). See :doc:`tutorial/legacy_eggs`.
 - Saved fried eggs (``.fegg``) hold plain arrays and lists, not a pickled
@@ -137,6 +142,7 @@ Loading and installing
 - New extras: ``legacy``, ``test`` and ``docs``.
 
 Performance
+~~~~~~~~~~~
 
 - Permutation-corrected clustering and the reordering methods of
   :class:`quail.OptimalPresenter` are faster, and analyses no longer rebuild
