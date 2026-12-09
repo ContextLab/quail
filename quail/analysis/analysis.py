@@ -53,7 +53,8 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
     subjgroup : list of strings or ints
         String/int variables indicating how to group over subjects.  Must be
         the length of the number of subjects.  Subjects with the same label
-        are analyzed together.  If None (default), the egg's subjgroup is
+        are analyzed together; subjects labeled None (or NaN) belong to no
+        group and are left out.  If None (default), the egg's subjgroup is
         used; if that is not set either, every subject is its own group.
 
     subjname : string
@@ -64,7 +65,10 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         String/int variables indicating how to group over list.  Either one
         label per list, shared by all subjects (e.g. [1, 1, 2, 2]), or one
         such list of labels per subject (e.g. [[1, 1, 2, 2], [2, 2, 1, 1]]).
-        Lists with the same label are averaged.  If None (default), the
+        Lists with the same label are averaged.  None (or NaN) marks a list
+        that belongs to no group: such lists are left out of the results (the
+        datasets of quail.datasets label this way the empty lists that pad
+        subjects with fewer lists).  If None (default), the
         egg's listgroup is used; if that is not set either, every list is
         its own group.  When subjects are grouped with subjgroup, the
         subjects of one group must share the same list labels.
@@ -473,10 +477,19 @@ def _is_unset(value):
     except TypeError:
         return False
 
-def _group_members(labels, values):
-    """Maps each label (in order of first appearance) to the values carrying it"""
+def _is_missing_label(label):
+    """True for None and NaN labels"""
+    return label is None or (isinstance(label, float) and np.isnan(label))
+
+def _group_members(labels, values, skip_missing=False):
+    """Maps each label (in order of first appearance) to the values carrying it
+
+    With skip_missing, values labeled None or NaN belong to no group.
+    """
     members = {}
     for label, value in zip(labels, values):
+        if skip_missing and _is_missing_label(label):
+            continue
         members.setdefault(label, []).append(value)
     return members
 
@@ -543,7 +556,7 @@ def _analyze_chunk(data, subjgroup=None, subjname='Subject', listgroup=None,
     if len(subjgroup) != len(subjects):
         raise ValueError('subjgroup must have one label per subject (%d), '
                          'got %d' % (len(subjects), len(subjgroup)))
-    subjdict = _group_members(subjgroup, subjects)
+    subjdict = _group_members(subjgroup, subjects, skip_missing=True)
 
     # list groups: subject group label -> (list group label -> lists)
     def check_lists(labels):
@@ -566,13 +579,16 @@ def _analyze_chunk(data, subjgroup=None, subjname='Subject', listgroup=None,
             if any(per_subject[subj] != labels for subj in members[1:]):
                 raise ValueError('Subjects grouped together by subjgroup (%r) '
                                  'must have the same listgroup labels' % (group,))
-            listdict[group] = _group_members(labels, lists)
+            listdict[group] = _group_members(labels, lists, skip_missing=True)
     else:
         # one label per list, shared by all subjects
-        shared = _group_members(check_lists(listgroup), lists)
+        shared = _group_members(check_lists(listgroup), lists, skip_missing=True)
         listdict = {group : shared for group in subjdict}
 
     chunks = [(subj, lst) for subj in subjdict for lst in listdict[subj]]
+    if not chunks:
+        raise ValueError('Every subject or list is labeled None by subjgroup or '
+                         'listgroup: there is nothing to analyze')
 
     is_clustering = analysis is fingerprint_helper
     if is_clustering and isinstance(features, (str, bytes)):

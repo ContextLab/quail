@@ -78,8 +78,10 @@ EXPERIMENT = {
     'KleiEtal05': 'Multi-trial free recall (two conditions) and serial recall, 5 study-test '
                   'attempts per list.',
     'HowaKaha99': 'Experiment 1, immediate and delayed free recall; Experiment 2, '
-                  'continuous-distractor free recall with 4 inter-presentation intervals; lists '
-                  'are in the order they were run (session, trial). The paper reports 63 '
+                  'continuous-distractor free recall with 4 inter-presentation intervals (the '
+                  'archive README gives them as 0, 2, 8 and 16 s, the paper as 0, one problem '
+                  '(about 2.5 s), 8 and 16 s, p. 930); lists are in the order they were run '
+                  '(session, trial). The paper reports 63 '
                   'participants in Experiment 1 (p. 927); the archive holds 62, and no reason is '
                   'given.',
     'KahaEtal02': 'Experiment 1, immediate free recall, and Experiment 2, delayed free recall, '
@@ -99,6 +101,26 @@ EXPERIMENT = {
                'in the archive of Lohnas & Kahana (2014).',
 }
 
+# Order in which the within-subject conditions (meta['listgroup'] labels) of a study are
+# listed; labels of other studies are listed in order of first appearance.
+LIST_GROUP_ORDER = {
+    'HowaKaha99': ['immediate', 'delayed', 'ipi0s', 'ipi2s', 'ipi8s', 'ipi16s'],
+    'PolyEtal11': ['fr-uncategorized', 'fr-categorized', 'cued'],
+}
+
+
+def list_groups(meta):
+    """The listgroup labels of an egg (None marks padding lists), in a meaningful order."""
+    labels = list(dict.fromkeys(x for row in meta['listgroup'] for x in row if x is not None))
+    order = LIST_GROUP_ORDER.get(meta['name'])
+    if order is None:
+        return labels
+    if sorted(order) != sorted(labels):
+        raise ValueError('LIST_GROUP_ORDER[%r] is %r but the egg has the labels %r'
+                         % (meta['name'], order, labels))
+    return list(order)
+
+
 DESIGN = {'between': 'between subjects', 'within': 'within subject',
           'mixed': 'between and within subjects'}
 
@@ -112,7 +134,7 @@ def conditions_phrase(meta):
         parts.append("between-subject conditions (meta['condition']): %s"
                      % ', '.join('%s (%d subjects)' % (c, n) for c, n in zip(labels, counts)))
     if meta.get('listgroup') is not None:
-        labels = list(dict.fromkeys(x for row in meta['listgroup'] for x in row if x is not None))
+        labels = list_groups(meta)
         parts.append("within-subject conditions (meta['listgroup']): %s" % ', '.join(labels))
     if not parts:
         return ''
@@ -247,8 +269,7 @@ def build(penn, sources_path, out, only=None, quail_eggs=(), commit=None,
             'yes' if nums['recall_times'] else 'no')
         conditions = (list(dict.fromkeys(meta['condition']))
                       if meta.get('condition') is not None else None)
-        groups = (list(dict.fromkeys(x for row in meta['listgroup'] for x in row if x is not None))
-                  if meta.get('listgroup') is not None else None)
+        groups = (list_groups(meta) if meta.get('listgroup') is not None else None)
         entries[name] = dict(
             citation_key=key, doi=doi, citation=apa, description=desc,
             n_subjects=nums['n_subjects'], n_lists=sum(nums['n_lists']),
