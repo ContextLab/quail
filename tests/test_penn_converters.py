@@ -456,7 +456,8 @@ EXPECTED = {
     'MillEtal13': dict(subjects=14, max_lists=29, trials=382, ll=16, intrusions=213, repeats=130, times=True),
     'HealKaha16-older': dict(subjects=38, max_lists=24, trials=912, ll=16, intrusions=827, repeats=657, times=True),
     # 5-line text blocks
-    'HowaKaha99-exp1-delayed': dict(subjects=62, max_lists=16, trials=664, ll=12, intrusions=None, repeats=None, times=True),
+    # 664 trials in Delay.dat, less subject 109 trial 18 (in both files; left out)
+    'HowaKaha99-exp1-delayed': dict(subjects=62, max_lists=16, trials=663, ll=12, intrusions=None, repeats=None, times=True),
     'KahaEtal02-exp2-young': dict(subjects=25, max_lists=23, trials=575, ll=10, intrusions=None, repeats=None, times=True),
     # 7-line text blocks
     'ZaroEtal06-exp2-older': dict(subjects=42, max_lists=14, trials=588, ll=20, intrusions=None, repeats=None, times=True),
@@ -773,3 +774,27 @@ def test_polyn2011_list_groups_are_the_trial_types_of_the_archive():
             assert x == want[lst['rec_task']]
             counts[x] = counts.get(x, 0) + 1
     assert set(counts) == set(want.values())
+
+
+def test_howard1999_leaves_out_exactly_subject_109_trial_18():
+    """The one documented exclusion: subject 109, trial 18 of Exp. 1, which is in both
+    Immed.dat and Delay.dat with the same list and responses (condition unknown)."""
+    if not RAW or not os.path.isdir(os.path.join(RAW, 'HowaKaha99')):
+        pytest.skip('QUAIL_PENN_RAW is not set or has no folder HowaKaha99')
+    for fname, loader in (('Immed.dat', tb.howard1999_exp1_immediate),
+                          ('Delay.dat', tb.howard1999_exp1_delayed)):
+        path = os.path.join(RAW, 'HowaKaha99', 'HowaKaha99', fname)
+        blocks, _ = tb.parse_blocks(tb.read(path))
+        in_file = sorted((int(b[0][0]), int(b[0][2])) for b in blocks)
+        kept = sorted((t['subject'], t['info']['trial']) for t in loader(RAW)['trials'])
+        assert in_file.count((109, 18)) == 1, fname
+        missing = list(in_file)
+        for k in kept:
+            missing.remove(k)
+        assert missing == [(109, 18)], fname
+    egg = _study_lists('HowaKaha99')
+    i = [k for k, (c, s) in enumerate(zip(egg.meta['condition'], egg.meta['subjects']))
+         if c == 'exp1' and int(s) == 109]
+    assert len(i) == 1
+    assert 18 not in [int(lst['trial']) for lst in egg.meta['lists'][i[0]]]
+    assert any('Subject 109, trial 18 was left out' in n for n in egg.meta['conversion_notes'])

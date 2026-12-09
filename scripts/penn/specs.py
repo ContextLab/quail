@@ -176,7 +176,7 @@ STUDIES = {
             'interleave as they were run.',
             'Subject 109 of Exp. 1 has trial 18 in both Immed.dat and Delay.dat, with the same '
             'presented list and the same responses; the archive does not say which condition it '
-            'belongs to. Both copies are kept (the immediate one first).',
+            'belongs to, so both copies are left out (no other trial is dropped).',
             'Exp. 2 (p. 930): 16 participants in 10 sessions, "15 trials in a 1-hr session"; '
             'data of the trial session were excluded by the authors. Lists are ordered by session, '
             'then trial number.'],
