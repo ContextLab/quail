@@ -1,3 +1,4 @@
+import contextlib
 import math
 import re
 import warnings
@@ -5,7 +6,7 @@ import warnings
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from .helpers import format2tidy
+from .helpers import format2tidy, old_temporal_alias
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
@@ -333,8 +334,33 @@ def plot(results, subjgroup=None, subjname='Subject Group', listgroup=None,
     return ax
 
 
+# the rc settings seaborn.set_palette changes
+PALETTE_RC_KEYS = ('axes.prop_cycle', 'patch.facecolor')
+
+
+@contextlib.contextmanager
+def _rc_keys(keys, values=None):
+    """
+    Restores the rc settings `keys` on exit (after setting `values`, if given)
+
+    Only these settings are put back.  matplotlib.rc_context puts back every
+    setting, including 'interactive': when the first figure of a session is
+    made inside it, the backend is chosen there and, in Jupyter, turns
+    interactive mode on; leaving the context turned it off again, and no
+    later figure of the session was displayed.
+    """
+    saved = {key: mpl.rcParams[key] for key in keys}
+    try:
+        if values:
+            mpl.rcParams.update(values)
+        yield
+    finally:
+        for key, value in saved.items():
+            mpl.rcParams[key] = value
+
+
 def _save(fig, save_path):
-    with mpl.rc_context({'pdf.fonttype': 42}):
+    with _rc_keys(('pdf.fonttype',), {'pdf.fonttype': 42}):
         fig.savefig(save_path)
 
 
@@ -503,7 +529,7 @@ def _regroup_lists(data, listgroup):
                 "listgroup has " + str(len(group)) + " label(s) and subject " +
                 repr(subject) + " has " + str(len(rows)) + " row(s) in these "
                 "results: to group lists when plotting, give one label per "
-                "list and use results that were analysed without a "
+                "list and use results that were analyzed without a "
                 "listgroup (or pass listgroup to analyze() instead)")
         labels[rows] = list(group)
 
@@ -829,6 +855,13 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
     # the data to plot: a subset is taken below without changing `results`
     data = results.data
 
+    # 'Temporal', the old name of the serial position feature, is accepted
+    # for 'temporal' in arguments that list features (with a warning)
+    if results.analysis == 'fingerprint' and 'Temporal' not in list(data.columns):
+        for name in ('order', 'hue_order'):
+            if isinstance(kwargs.get(name), (list, tuple)):
+                kwargs[name] = old_temporal_alias(kwargs[name], name)
+
     if data.shape[1] == 0:
         raise ValueError("There is nothing to plot: these " +
                          str(results.analysis) + " results have no columns")
@@ -895,9 +928,9 @@ def _plot_one(results, subjgroup=None, subjname='Subject Group',
         kwargs['ax']=ax
 
     # plot! The default palette applies only while drawing: the rc settings
-    # (including the color cycle) are restored afterwards
+    # it changes (the color cycle) are restored afterwards
     try:
-        with mpl.rc_context():
+        with _rc_keys(PALETTE_RC_KEYS):
             # one color per group, spread over the whole palette so that
             # two or three groups are easy to tell apart
             hue_column = subjname if plot_type == 'subject' else listname

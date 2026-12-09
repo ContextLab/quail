@@ -175,7 +175,7 @@ def test_figures_still_use_viridis(egg, halves):
     quail.plot(egg.analyze('accuracy', listgroup=halves), ax=ax)
     bars = [p for p in ax.patches if p.get_height() > 0]
     assert len(bars) == 2
-    # seaborn desaturates bar colours slightly (saturation=.75)
+    # seaborn desaturates bar colors slightly (saturation=.75)
     expected = [_rgb(sns.desaturate(c, .75)) for c in sns.color_palette('viridis', 2)]
     assert [_rgb(b.get_facecolor()) for b in bars] == expected
 

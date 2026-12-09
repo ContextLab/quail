@@ -63,7 +63,7 @@ real files; the end-to-end tests need the data:
 
 - One egg per experiment (or per group/condition file where those are between-subject), named
   `<first author><year>[_label]`.
-- `pres`: `{'item': ..., 'Temporal': 0-based serial position, ...features}`. Items are words where
+- `pres`: `{'item': ..., 'temporal': 0-based serial position, ...features}`. Items are words where
   the archive has them, otherwise item codes as strings, otherwise (positions-only data) the
   serial position `'1'..'N'`; `meta['items']` says which (`words`, `codes`, `positions`).
   `itemno` is the item number of the source where items are words taken from a numbered pool.
@@ -81,7 +81,7 @@ real files; the end-to-end tests need the data:
   skipped material, disagreements between README and data), `time_checks`, `converter_version`.
 - Subjects with fewer lists than others have empty rows at the end (quail pads them); analyses
   give NaN for those rows.
-- `subjgroup`/`listgroup` are not set. To analyse by a list-level field, build a per-subject
+- `subjgroup`/`listgroup` are not set. To analyze by a list-level field, build a per-subject
   listgroup from `meta['lists']`, as `plot_checks.py --by` does:
 
       groups = [[str(l['condition']) for l in lists] + ['(no list)'] * (egg.n_lists - len(lists))

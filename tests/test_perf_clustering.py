@@ -122,7 +122,7 @@ def naturalistic():
 
 def test_fingerprint_and_temporal_automatic_all_subjects(automatic):
     features = list(automatic.dist_funcs.keys())
-    assert 'Temporal' in features and len(features) == 7
+    assert 'temporal' in features and len(features) == 7
     fast, ref = both(automatic, features)
     assert fast.shape == (240, 7)
     assert np.isfinite(ref).sum() > 1500
@@ -133,7 +133,7 @@ def test_fingerprint_and_temporal_automatic_all_subjects(automatic):
     np.testing.assert_allclose(fp[features].values.astype(float), ref,
                                rtol=0, atol=1e-12, equal_nan=True)
     temporal = automatic.analyze('temporal').data.values.astype(float)
-    np.testing.assert_allclose(temporal[:, 0], ref[:, features.index('Temporal')],
+    np.testing.assert_allclose(temporal[:, 0], ref[:, features.index('temporal')],
                                rtol=0, atol=1e-12, equal_nan=True)
 
 
@@ -164,7 +164,7 @@ def test_best_match_naturalistic(naturalistic):
     features = list(naturalistic.dist_funcs.keys())
     assert naturalistic.pres.values[0][0]['topics'].shape == (100,)
     fast, ref = both(naturalistic, features, match='best')
-    assert fast.shape == (17, 3) and np.isfinite(ref).all()
+    assert fast.shape == (17, 2) and np.isfinite(ref).all()
     np.testing.assert_array_equal(fast, ref)
     public = naturalistic.analyze('fingerprint', match='best').data
     np.testing.assert_allclose(public[features].values.astype(float), ref,
@@ -180,7 +180,7 @@ def test_best_match_naturalistic_permuted(naturalistic):
 
 def test_temporal_murdock_first_three_subjects():
     egg = quail.load_example_data('murd62').crack(subjects=[0, 1, 2])
-    fast, ref = both(egg, ['Temporal'])
+    fast, ref = both(egg, ['temporal'])
     assert fast.shape[0] == len(egg.pres) and np.isfinite(ref).sum() > 100
     np.testing.assert_array_equal(fast, ref)
     public = egg.analyze('temporal').data.values.astype(float)
@@ -188,7 +188,7 @@ def test_temporal_murdock_first_three_subjects():
                                equal_nan=True)
     # permuted, on a few lists (lists of 10 to 40 items, of several lengths)
     few = egg.crack(subjects=[0], lists=[0, 1, 2, 3, 4, 5])
-    fast, ref = both(few, ['Temporal', 'Condition'], permute=True, n_perms=40)
+    fast, ref = both(few, ['temporal', 'Condition'], permute=True, n_perms=40)
     np.testing.assert_array_equal(fast, ref)
 
 
@@ -201,7 +201,7 @@ def _columns(egg, feature, row=0, cells='pres'):
 
 
 @pytest.mark.parametrize('feature', ['category', 'firstLetter', 'size', 'color',
-                                     'location', 'wordLength', 'Temporal'])
+                                     'location', 'wordLength', 'temporal'])
 def test_pairwise_distances_equal_cdist_automatic(automatic, feature):
     """strings, numbers, and list-valued features (color: 3 values, location: 2)"""
     metric = distdict[automatic.dist_funcs[feature]]

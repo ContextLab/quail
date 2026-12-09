@@ -123,7 +123,7 @@ def golomb(raw, group):
     notes = ['%s adults: free recall and serial recall mixed within subject, 80 lists of 10 words '
              'per subject, all in this one egg in list order. The feature \'condition\' is \'free\' '
              "or 'serial' (column 2 of the .sl file: 0 = free recall, 1 = serial recall): select "
-             'lists by condition before analysing.' % group.capitalize(),
+             'lists by condition before analyzing.' % group.capitalize(),
              'README: "Lists 0-39 were completed during the first session; lists 40-79 were from the '
              'second session. Lists 0-3 and 40-43 were practice lists." Features: list_number, '
              'session (1 or 2), practice (True for lists 0-3 and 40-43; practice lists ARE in the '

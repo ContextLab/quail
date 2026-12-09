@@ -107,10 +107,10 @@ def test_posgroup_accuracy_bars_by_group_and_list_group(results):
     np.testing.assert_allclose(heights[1], group_means(fegg, 'late'))
     assert legend_labels(ax) == ['early', 'late']
     assert ax.get_legend().get_title().get_text() == 'List'
-    # the two list groups have different colours, the same in every group
-    colours = [[to_rgb(bar.get_facecolor()) for bar in c] for c in ax.containers]
-    assert len(set(colours[0])) == 1 and len(set(colours[1])) == 1
-    assert colours[0][0] != colours[1][0]
+    # the two list groups have different colors, the same in every group
+    colors = [[to_rgb(bar.get_facecolor()) for bar in c] for c in ax.containers]
+    assert len(set(colors[0])) == 1 and len(set(colors[1])) == 1
+    assert colors[0][0] != colors[1][0]
 
 
 def test_posgroup_order_follows_the_posgroup_argument(egg):
@@ -447,7 +447,7 @@ def test_listgroup_at_plot_time_for_custom_analyses(results):
 
 
 def test_listgroup_at_plot_time_for_precision(egg, results):
-    # the automatic data have two vector features (colour and location)
+    # the automatic data have two vector features (color and location)
     per_list = egg.analyze('precision', distance='euclidean')
     grouped = egg.analyze('precision', distance='euclidean', listgroup=HALVES)
     assert list(per_list.data.columns) == ['color', 'location']

@@ -186,7 +186,7 @@ def test_reset_dist_funcs():
     assert egg.dist_funcs['size'] is neg_abs
     out = egg.reset_dist_funcs()
     assert out is egg.dist_funcs
-    assert out == {'size': 'euclidean', 'kind': 'match', 'Temporal': 'euclidean'}
+    assert out == {'size': 'euclidean', 'kind': 'match', 'temporal': 'euclidean'}
     auto = quail.load_example_data('automatic')
     before = dict(auto.dist_funcs)
     auto.dist_funcs['color'] = 'cosine'

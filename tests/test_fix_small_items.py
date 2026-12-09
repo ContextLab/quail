@@ -1,7 +1,7 @@
 """
 Tests for a set of small fixes (release 0.3.0):
 
-1. recalled items get the serial position ('Temporal') of the presented item
+1. recalled items get the serial position ('temporal') of the presented item
    they are, not their output position
 2. an item presented twice in a list: the k-th recall is the k-th presentation
 4. OptimalPresenter: the 'random' strategy shuffles the presented items
@@ -51,53 +51,53 @@ def _values(egg, analysis, **kwargs):
     return egg.analyze(analysis, **kwargs).data.values.astype(float)
 
 
-# 1. 'Temporal' of recalled items ---------------------------------------------
+# 1. 'temporal' of recalled items ---------------------------------------------
 
 def test_recalled_item_carries_serial_position_of_presented_item():
     egg = quail.Egg(pres=[[[{'item': 'a', 'size': 1}, {'item': 'b', 'size': 2}]]],
                     rec=[[[{'item': 'b', 'size': 2}]]])
-    assert egg.pres.iloc[0, 1]['Temporal'] == 1
-    assert egg.rec.iloc[0, 0]['Temporal'] == 1
+    assert egg.pres.iloc[0, 1]['temporal'] == 1
+    assert egg.rec.iloc[0, 0]['temporal'] == 1
 
 
 def test_word_lists_recalls_get_serial_positions_and_intrusions_nan():
     egg = quail.Egg(pres=[[['cat', 'dog', 'bat'], ['pen', 'cup', 'hat']]],
                     rec=[[['bat', 'owl', 'cat'], ['hat']]])
-    first = [(c['item'], c['Temporal']) for c in egg.rec.loc[(0, 0)].values]
+    first = [(c['item'], c['temporal']) for c in egg.rec.loc[(0, 0)].values]
     assert first[0] == ('bat', 2)
     assert first[1][0] == 'owl' and np.isnan(first[1][1])     # not presented
     assert first[2] == ('cat', 0)
-    assert egg.rec.loc[(0, 1)].values[0]['Temporal'] == 2
+    assert egg.rec.loc[(0, 1)].values[0]['temporal'] == 2
     # padding is not an item and gets no position
-    assert 'Temporal' not in egg.rec.loc[(0, 1)].values[1]
+    assert 'temporal' not in egg.rec.loc[(0, 1)].values[1]
 
 
 def test_recalled_item_keeps_its_own_temporal_value():
     egg = quail.Egg(pres=[[[{'item': 'a'}, {'item': 'b'}]]],
-                    rec=[[[{'item': 'b', 'Temporal': 7}, {'item': 'a'}]]])
-    assert egg.rec.iloc[0, 0]['Temporal'] == 7
-    assert egg.rec.iloc[0, 1]['Temporal'] == 0
+                    rec=[[[{'item': 'b', 'temporal': 7}, {'item': 'a'}]]])
+    assert egg.rec.iloc[0, 0]['temporal'] == 7
+    assert egg.rec.iloc[0, 1]['temporal'] == 0
 
 
 def test_first_list_without_recalls_does_not_break_the_others():
     egg = quail.Egg(pres=[[['a', 'b'], ['c', 'd']]], rec=[[[], ['d']]])
     cell = egg.rec.loc[(0, 1)].values[0]
-    assert cell == {'item': 'd', 'Temporal': 1}
+    assert cell == {'item': 'd', 'temporal': 1}
     assert _values(egg, 'accuracy').ravel().tolist() == [0.0, 0.5]
 
 
 def test_example_data_recalls_carry_serial_positions(automatic):
     n_checked = n_intrusions = 0
     for idx in automatic.pres.index:
-        position = {c['item']: c['Temporal'] for c in automatic.pres.loc[idx].values}
+        position = {c['item']: c['temporal'] for c in automatic.pres.loc[idx].values}
         for c in automatic.rec.loc[idx].values:
             if not isinstance(c.get('item'), str):
                 continue
             if c['item'] in position:
-                assert c['Temporal'] == position[c['item']]
+                assert c['temporal'] == position[c['item']]
                 n_checked += 1
             else:
-                assert np.isnan(c['Temporal'])
+                assert np.isnan(c['temporal'])
                 n_intrusions += 1
     assert n_checked > 2000 and n_intrusions > 100
 
@@ -112,13 +112,13 @@ def test_survives_crack_and_save_load(automatic, tmp_path):
     for a, b in zip(part.rec.values.ravel(), loaded.rec.values.ravel()):
         if isinstance(a.get('item'), str):
             assert a['item'] == b['item']
-            np.testing.assert_equal(a['Temporal'], b['Temporal'])
+            np.testing.assert_equal(a['temporal'], b['temporal'])
     np.testing.assert_array_equal(_values(part, 'fingerprint'),
                                   _values(loaded, 'fingerprint'))
 
 
 def test_exact_clustering_does_not_read_recalled_temporal(automatic):
-    """Scores with match='exact' are the same whatever 'Temporal' recalls carry"""
+    """Scores with match='exact' are the same whatever 'temporal' recalls carry"""
     part = automatic.crack(subjects=[0, 1])
     pres = [[[dict(c) for c in part.pres.loc[(s, l)].values] for l in range(8)]
             for s in range(2)]
@@ -131,7 +131,7 @@ def test_exact_clustering_does_not_read_recalled_temporal(automatic):
                 cells = [dict(c) for c in part.rec.loc[(s, l)].values
                          if isinstance(c.get('item'), str)]
                 for i, c in enumerate(cells):
-                    c['Temporal'] = temporal(i, c)
+                    c['temporal'] = temporal(i, c)
                 lists.append(cells)
             out.append(lists)
         return out
@@ -154,7 +154,7 @@ def test_best_match_leaves_out_feature_a_recall_has_no_value_for():
               {'item': 'bat', 'size': 9.0}]]]
     rec = [[[{'item': 'bat', 'size': 9.0}, {'item': 'owl', 'size': 5.5}]]]
     egg = quail.Egg(pres=pres, rec=rec)
-    assert np.isnan(egg.rec.iloc[0, 1]['Temporal'])
+    assert np.isnan(egg.rec.iloc[0, 1]['temporal'])
     recmat = recall_matrix(egg, match='best')
     assert recmat[0, :2].ravel().tolist() == [3.0, 2.0]
     assert _values(egg, 'accuracy', match='best')[0, 0] == pytest.approx(2 / 3)
@@ -169,12 +169,12 @@ def test_best_match_needs_a_feature_other_than_position(analysis, match):
     recalled item has only once it has been matched exactly.
     """
     egg = quail.Egg(pres=[[['cat', 'dog', 'bat', 'owl']]], rec=[[['bat', 'cat']]])
-    assert egg.feature_names == ['Temporal']
+    assert egg.feature_names == ['temporal']
     with pytest.raises(ValueError, match='no features'):
         egg.analyze(analysis, match=match)
     assert np.isfinite(_values(egg, 'accuracy')).all()
     # asking for the position by name is still possible
-    assert _values(egg, 'accuracy', match='best', features=['Temporal'])[0, 0] == 0.5
+    assert _values(egg, 'accuracy', match='best', features=['temporal'])[0, 0] == 0.5
 
 
 # 2. an item presented twice ---------------------------------------------------
@@ -207,7 +207,7 @@ def test_repeated_presentation_is_credited_once_per_recall():
     assert _values(twice, 'spc')[0].tolist() == [1, 0, 1, 1]
 
     # the recalled items carry the position of the presentation they are
-    assert [c['Temporal'] for c in twice.rec.values[0]] == [0, 3, 2]
+    assert [c['temporal'] for c in twice.rec.values[0]] == [0, 3, 2]
 
     # lag-CRP: the transitions are 1 -> 4 (lag +3) and 4 -> 3 (lag -1)
     crp = egg_lags(twice)
@@ -427,3 +427,35 @@ def test_precision_of_scalar_feature_with_another_distance(automatic):
     assert np.isfinite(values).all()
     # recalled list items have the word length of a presented item
     assert (values <= 1).all()
+
+
+# best matching: a recalled item without the feature ---------------------------
+
+def test_best_match_of_a_recalled_item_without_the_feature():
+    """
+    A recalled item given without the feature that items are compared on
+    (here a word that was not presented) is not a recall of any presented
+    item; the recalls around it are matched as usual.  This used to raise
+    KeyError.
+    """
+    egg = quail.Egg(pres=[[[{'item': 'a', 'size': 1.}, {'item': 'b', 'size': 5.},
+                            {'item': 'c', 'size': 9.}]]],
+                    rec=[[[{'item': 'c', 'size': 9.}, {'item': 'zzz'},
+                           {'item': 'a', 'size': 1.}]]])
+    for features in (['size'], ['size', 'temporal']):
+        recmat = recall_matrix(egg, match='best', features=features)
+        np.testing.assert_array_equal(np.ravel(recmat), [3, np.nan, 1])
+    assert _values(egg, 'accuracy', match='best', features=['size'])[0, 0] == 2 / 3
+    np.testing.assert_array_equal(
+        _values(egg, 'spc', match='best', features=['size'])[0], [1, 0, 1])
+
+
+def test_best_match_on_example_data_with_recalls_without_features(automatic):
+    # the transcribed recalls of words that were not presented have no features
+    part = automatic.crack(subjects=[0, 1])
+    assert any('wordLength' not in c and isinstance(c.get('item'), str)
+               for c in part.rec.values.ravel())
+    best = _values(part, 'accuracy', match='best', features=['wordLength', 'firstLetter', 'category'])
+    exact = _values(part, 'accuracy')
+    assert np.isfinite(best).all() and best.shape == exact.shape
+    assert (best > 0).any() and (best <= 1).all()

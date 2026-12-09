@@ -52,27 +52,3 @@ html_title = 'quail %s' % release
 html_static_path = ['_static']
 html_css_files = ['custom.css']
 
-
-def _blank_line_before_lists(app, what, name, obj, options, lines):
-    """
-    reStructuredText needs a blank line between a paragraph and a bullet list
-    that follows it; some docstrings have none ("Can be provided as:" directly
-    followed by "- Nested list ...").  Add it, so that the list is rendered as
-    a list.
-    """
-    out = []
-    for line in lines:
-        text = line.strip()
-        if text.startswith('- ') and out and out[-1].strip() \
-                and not out[-1].strip().startswith('- ') \
-                and len(line) - len(line.lstrip()) >= len(out[-1]) - len(out[-1].lstrip()) \
-                and out[-1].rstrip().endswith(':'):
-            out.append('')
-        out.append(line)
-    lines[:] = out
-
-
-def setup(app):
-    # connected before napoleon converts the numpy-style sections
-    app.connect('autodoc-process-docstring', _blank_line_before_lists, priority=400)
-

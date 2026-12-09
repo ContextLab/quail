@@ -2,7 +2,8 @@
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
-from ..helpers import is_nested_group, chunk_egg, expand_listgroup
+from ..helpers import (is_nested_group, chunk_egg, expand_listgroup,
+                       old_temporal_alias)
 from ..distance import feature_distances
 from .accuracy import accuracy_helper
 from .spc import spc_helper
@@ -205,7 +206,7 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         and recalled items ('best' and 'smooth' matching in the other
         analyses).  Default is all features of the egg.  For 'best' and
         'smooth' matching in the accuracy, spc, pfr, pnr and lagcrp
-        analyses the egg must then have a feature other than 'Temporal'
+        analyses the egg must then have a feature other than 'temporal'
         (the serial position quail adds): otherwise a ValueError is raised.
 
     ts : int
@@ -303,6 +304,15 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
     if analysis is None:
         raise ValueError('You must pass an analysis type.')
 
+    # 'Temporal', the name of the serial position feature in development
+    # versions of quail 0.3.0, is accepted for 'temporal' (with a warning)
+    features = old_temporal_alias(features, 'features')
+    distance = old_temporal_alias(distance, 'distance')
+    if isinstance(getattr(egg, 'dist_funcs', None), dict):
+        named = old_temporal_alias(egg.dist_funcs, 'egg.dist_funcs')
+        if named is not egg.dist_funcs:
+            egg.dist_funcs = named
+
     if callable(analysis):
         if analysis_function is not None and analysis_function is not analysis:
             raise ValueError('Pass the custom analysis function once: either '
@@ -379,11 +389,11 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
     elif features is None:
         features = egg.feature_names
         if (match in ('best', 'smooth') and analysis in RECMAT_ANALYSES
-                and not [f for f in features if f != 'Temporal']):
+                and not [f for f in features if f != 'temporal']):
             raise ValueError(
                 "match=%r compares recalled and presented items along "
                 "their features, but this egg has no features other than "
-                "the serial position quail adds ('Temporal'), which says "
+                "the serial position quail adds ('temporal'), which says "
                 "nothing about which presented item a recalled item is. "
                 "Use match='exact', or give the items features."
                 % (match,))
@@ -412,7 +422,7 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
     elif analysis == 'pnr':
         opts.update({'position' : position})
     if analysis == 'temporal':
-        opts.update({'features' : ['Temporal']})
+        opts.update({'features' : ['temporal']})
     if analysis in ['temporal', 'fingerprint']:
         opts.update({'permute' : permute, 'n_perms' : n_perms})
     if analysis in ['lagcrp', 'lagcrl']:

@@ -39,12 +39,12 @@ def fingerprint_helper(egg, permute=False, n_perms=1000,
         egg's distance function for that feature), so recalled items need
         that feature; a recalled item without a value for the feature (the
         key is missing, or the value is NaN) is left out of the sequence
-        for that feature.  For the 'Temporal' feature this means: recalled
+        for that feature.  For the 'temporal' feature this means: recalled
         items that were given as bare items get the serial position of the
         presented item with the same 'item' value when the egg is made, so
         'best' matching then follows the exactly matched recalls and leaves
         out the intrusions.  If the recalled items carry their own
-        'Temporal' values (e.g. their position in the recall sequence),
+        'temporal' values (e.g. their position in the recall sequence),
         those are matched to the nearest serial position, which says
         nothing about recall order: use match='exact' for temporal
         clustering unless the values are estimates of serial position.

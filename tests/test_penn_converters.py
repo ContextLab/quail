@@ -290,11 +290,11 @@ def test_build_egg_from_real_excerpt():
     assert egg.meta['subjects'] == [100] and egg.meta['n_lists_per_subject'] == [2]
     assert egg.meta['lists'] == [[dict(trial=1, condition=0), dict(trial=2, condition=3)]]
     first = egg.pres.iloc[0, 0]
-    assert first == {'item': 'manner', 'Temporal': 0, 'condition': 0}
+    assert first == {'item': 'manner', 'temporal': 0, 'condition': 0}
     rec = egg.rec.iloc[0]
     assert [c['item'] for c in rec[:4]] == ['blanket', 'senate', common.INTRUSION, 'manner']
-    assert rec[0]['Temporal'] == 9 and rec[0]['recall_type'] == 'correct'
-    assert rec[2]['recall_type'] == 'extra-list' and math.isnan(rec[2]['Temporal'])
+    assert rec[0]['temporal'] == 9 and rec[0]['recall_type'] == 'correct'
+    assert rec[2]['recall_type'] == 'extra-list' and math.isnan(rec[2]['temporal'])
     assert egg.rec.iloc[1, 3]['recall_type'] == 'prior-list'
     assert egg.rec.iloc[1, 3]['intrusion_lag'] == 1
     np.testing.assert_allclose(egg.get_rec_onsets().iloc[0, :4], [0.595, 2.231, 3.506, 4.831])
@@ -321,7 +321,7 @@ def test_save_and_reload(tmp_path):
     assert size > 0
 
 
-def test_every_egg_names_a_catalogued_archive():
+def test_every_egg_names_a_catalogd_archive():
     assert len(specs.EGGS) == len(set(specs.EGGS))
     for name, (archive, experiment, family, loader) in specs.EGGS.items():
         assert name == name.lower()
@@ -334,9 +334,9 @@ def test_every_egg_names_a_catalogued_archive():
 
 # real datasets -------------------------------------------------------------------
 
-# egg name -> what the catalogue (notes/penn/catalog.md) and the READMEs say:
+# egg name -> what the catalog (notes/penn/catalog.md) and the READMEs say:
 # subjects, lists of the subject with most lists, total lists, list length,
-# intrusions, repeats (None where the catalogue gives no number), recall times
+# intrusions, repeats (None where the catalog gives no number), recall times
 EXPECTED = {
     # .mat struct family
     'polyn2009a': dict(subjects=45, max_lists=34, trials=1394, ll=24, intrusions=638, repeats=479, times=True),
@@ -370,7 +370,7 @@ def converted(request):
     return name, egg, trials, repeat_codes, result
 
 
-def test_counts_match_the_catalogue(converted):
+def test_counts_match_the_catalog(converted):
     name, egg, trials, repeat_codes, result = converted
     want = EXPECTED[name]
     assert egg.n_subjects == result['n_subjects'] == want['subjects']

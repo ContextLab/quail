@@ -8,7 +8,8 @@ from .analysis.analysis import analyze
 from .plot import plot
 from .helpers import (list2pd, default_dist_funcs, crack_egg, fill_missing,
                       merge_pres_feats, df2list, times2df, TIME_FIELDS,
-                      expand_listgroup, add_rec_temporal)
+                      expand_listgroup, add_rec_temporal,
+                      convert_old_temporal, old_temporal_alias)
 
 class Egg(object):
     """
@@ -30,6 +31,7 @@ class Egg(object):
 
     pres : list, np.ndarray, or pd.DataFrame
         Presented stimuli/stimulus features. Can be provided as:
+
         - Nested list: list (subjects) of lists (lists) of lists (items) of strings or dicts
         - NumPy array: Same structure as nested list
         - Pandas DataFrame: Multi-indexed DataFrame where each cell is a dict with 'item' key
@@ -37,10 +39,14 @@ class Egg(object):
 
         For lists/arrays, each item can be a string representing the stimulus or a
         dictionary with 'item' key for the stimulus name and additional keys for features.
-        Presented items without a 'Temporal' feature are given one: their
+        Presented items without a 'temporal' feature are given one: their
         serial position in the list, counted from 0.  If the same item is
         presented more than once in a list, each presentation is a separate
         item with its own position.
+        (Development versions of quail after 0.2.2 named this feature
+        'Temporal': items that use that name are converted to 'temporal',
+        and 'Temporal' is accepted, with a DeprecationWarning, where feature
+        names are given.)
 
     rec : list, np.ndarray, or pd.DataFrame
         Recalled stimuli/stimulus features. Same format options as pres.
@@ -48,7 +54,7 @@ class Egg(object):
         'item' value.  If that item was presented more than once, its first
         recall counts as the first presentation, its second recall as the
         second, and so on (a further recall is a repeat).  Recalled items
-        given as lists without a 'Temporal' feature get the 'Temporal'
+        given as lists without a 'temporal' feature get the 'temporal'
         value (serial position) of the presented item they are; a recalled
         item that was not presented on its list (an intrusion) gets NaN.
         Clustering scores with match='exact' never read the features of
@@ -190,6 +196,10 @@ class Egg(object):
                  list_length=None, rec_onsets=None, rec_offsets=None,
                  pres_onsets=None, pres_offsets=None):
 
+        # 'Temporal', the name of the serial position feature in development
+        # versions of quail 0.3.0, is accepted for 'temporal'
+        dist_funcs = old_temporal_alias(dist_funcs, 'dist_funcs')
+
         # handle if recmat is passed
         if recmat is not None:
             if list_length is None:
@@ -206,6 +216,10 @@ class Egg(object):
                 raise ValueError("DataFrame pres must have a MultiIndex (subject, list)")
             if not isinstance(rec.index, pd.MultiIndex):
                 raise ValueError("DataFrame rec must have a MultiIndex (subject, list)")
+
+            # items that carry the old name of the serial position feature
+            # ('Temporal') are converted, in place
+            convert_old_temporal([pres.values.tolist()], [rec.values.tolist()])
 
             # Get sample item to extract dist_funcs
             sample_item = pres.iloc[0, 0]
@@ -266,18 +280,22 @@ class Egg(object):
         if first_rec is not None and type(first_rec) is not dict:
             rec = [[[{'item' : x} for x in y] for y in z] for z in rec]
 
+        # items that carry the old name of the serial position feature
+        # ('Temporal') are converted, in place
+        convert_old_temporal(pres, rec)
+
         # if item is missing from pres, add it
         if len(pres)>0 and len(pres[0])>0 and len(pres[0][0])>0 and 'item' not in pres[0][0][0]:
             [[[x.update({'item' : i}) for i, x in enumerate(y)] for y in z] for z in pres]
-        if len(pres)>0 and len(pres[0])>0 and len(pres[0][0])>0 and 'Temporal' not in pres[0][0][0]:
-            [[[x.update({'Temporal' : i}) for i, x in enumerate(y)] for y in z] for z in pres]
+        if len(pres)>0 and len(pres[0])>0 and len(pres[0][0])>0 and 'temporal' not in pres[0][0][0]:
+            [[[x.update({'temporal' : i}) for i, x in enumerate(y)] for y in z] for z in pres]
 
         # if item is missing from rec, add it
         first_rec = next((x for z in rec for y in z for x in y), None)
         if first_rec is not None and 'item' not in first_rec:
             [[[x.update({'item' : i}) for i, x in enumerate(y)] for y in z] for z in rec]
-        # a recalled item without a 'Temporal' feature gets the serial
-        # position ('Temporal' value) of the presented item it is; NaN if it
+        # a recalled item without a 'temporal' feature gets the serial
+        # position ('temporal' value) of the presented item it is; NaN if it
         # was not presented on its list (see helpers.add_rec_temporal)
         add_rec_temporal(pres, rec)
 
@@ -287,6 +305,7 @@ class Egg(object):
                 features = [features]
             features = fill_missing(features)
             pres = merge_pres_feats(pres, features)
+            convert_old_temporal(pres, rec)
 
         # add default dist funcs if some or all are not provided
         self.dist_funcs = default_dist_funcs(dist_funcs, pres[0][0][0])
@@ -375,6 +394,7 @@ class Egg(object):
         """
         Returns a df of features for presented items
         """
+        features = old_temporal_alias(features)
         if features is None:
             features = self.dist_funcs.keys()
         elif not isinstance(features, list):
@@ -391,6 +411,7 @@ class Egg(object):
         """
         Returns a df of features for recalled items
         """
+        features = old_temporal_alias(features)
         if features is None:
             features = self.dist_funcs.keys()
         elif not isinstance(features, list):
@@ -667,6 +688,22 @@ class FriedEgg(object):
             self.date_created = date_created
 
     def plot(self, **kwargs):
+        """
+        Plots the results (see quail.plot for the arguments)
+
+        Parameters
+        ----------
+        **kwargs
+            Passed on to quail.plot, e.g. plot_type, plot_style, title,
+            legend, ylim, save_path and ax, and any keyword of the seaborn
+            function that draws the plot.
+
+        Returns
+        ----------
+        ax : matplotlib.axes.Axes or numpy.ndarray
+            What quail.plot returns for these results: the axes of the plot
+            (an array of axes for plot_type='grid').
+        """
         return plot(self, **kwargs)
 
     def summary(self, by=None):

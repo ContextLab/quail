@@ -248,7 +248,7 @@ def test_lagcrl_legend_rules_are_those_of_the_lagcrp(egg, grouped):
     assert [t.get_text() for t in ax.get_legend().get_texts()] == ['all']
 
 
-def test_lagcrl_with_ts_spans_the_lags_analysed(egg):
+def test_lagcrl_with_ts_spans_the_lags_analyzed(egg):
     fegg = egg.analyze('lagcrl', listgroup=HALVES, ts=3)
     fig, ax = plt.subplots()
     quail.plot(fegg, ax=ax)
@@ -550,10 +550,10 @@ def test_subjgroup_labels_the_subjects(grouped):
                         mean.values)
 
 
-# 6. colours and global state --------------------------------------------------
+# 6. colors and global state --------------------------------------------------
 
 @pytest.mark.parametrize('analysis', ['irt', 'lagcrl'])
-def test_default_colours_and_no_change_of_global_state(grouped, analysis):
+def test_default_colors_and_no_change_of_global_state(grouped, analysis):
     viridis = [tuple(np.round(c, 4)) for c in sns.color_palette('viridis', 2)]
     rc_before = dict(matplotlib.rcParams)
     palette_before = sns.color_palette()

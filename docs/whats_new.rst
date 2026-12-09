@@ -42,9 +42,28 @@ Analyses
 - ``'precision'`` and ``'distinctiveness'`` analyses for eggs with vector
   features, such as the ``naturalistic`` example data (#116).
 - ``ts=`` limits the lags of the lag-CRP and lag-CRL.
+- ``match='smooth'`` is defined for the ``accuracy``, ``spc``, ``pfr``,
+  ``pnr`` and ``lagcrp`` analyses: every recalled item counts as a recall of
+  every presented item of its list, with a weight proportional to the
+  similarity of the two. Two new arguments of :func:`quail.analyze` set the
+  similarity: ``similarity=`` (``'correlation'``, ``'cosine'``, ``'exp'`` or a
+  function; by default it follows from the distance in effect for each
+  feature) and ``tau=`` (the rate of the ``'exp'`` similarity,
+  ``exp(-tau * distance)``; default 1.0). The other analyses raise a
+  ``ValueError`` for ``match='smooth'``. See :doc:`tutorial/naturalistic` and
+  "Results that change" below.
 - The feature that quail adds to every item for its serial position is named
-  ``temporal`` (lowercase). Eggs saved with a ``Temporal`` feature are
-  converted when they are loaded.
+  ``temporal``, as in quail 0.2.2. Development versions after 0.2.2 named it
+  ``Temporal``. Items, distance functions and fingerprint results that use
+  that name are converted when an egg or a fried egg is loaded and when an
+  egg is made, and eggs are saved with ``temporal``. Where feature names are
+  passed as arguments (``features=``, ``dist_funcs``, ``distance=``, the
+  features of a :class:`quail.Fingerprint` or
+  :class:`quail.OptimalPresenter`, ``order=`` in a fingerprint plot),
+  ``'Temporal'`` is still accepted and gives a ``DeprecationWarning``. If the
+  items of an egg have both names with different values, ``temporal`` is kept
+  when it is the serial position of the items (with a warning that the
+  ``Temporal`` values were dropped); otherwise a ``ValueError`` is raised.
 
 Plotting
 
@@ -110,6 +129,12 @@ Fixed bugs
   values.
 - Titles and axis limits were applied to matplotlib's current axes instead
   of the axes passed as ``ax``.
+- In a Jupyter session without ``%matplotlib inline``, only the first plot
+  of the session was displayed when that plot was made by quail.
+- ``match='best'`` raised a ``KeyError`` when a recalled item did not have
+  the feature that items were compared on (for example a recalled word that
+  was not presented, given without features). Such a recall is now not
+  counted as a recall of any presented item.
 - Lag-CRP plots show a legend, and their x axis spans the lags that have
   data instead of a fixed range of -5 to 5.
 
@@ -253,6 +278,51 @@ case is that the score should describe the transitions that the subject made.
 In addition, the fingerprint analysis with ``match='best'`` uses the same
 rank-based score as ``match='exact'`` (it raised an error before), and with
 ``match='smooth'`` it raises a ``ValueError``.
+
+``match='smooth'``
+~~~~~~~~~~~~~~~~~~
+
+All results of ``match='smooth'`` change. Before, the similarities of the
+recalled items to the presented items (1 - distance) were used as they were
+and averaged over the recalled items: they were not weights (the values of a
+recalled item did not sum to 1, and could be negative), so the results were
+not probabilities and did not correspond to a defined quantity. Now each
+recalled item has weights over the presented items that are not negative and
+sum to 1, and each analysis is the weighted version of the analysis with
+exact matching (see ``match`` in :func:`quail.analyze`).
+
+The values below are for ``quail.load_example_data('naturalistic')`` with
+``features=['topics']``, averaged over the 17 subjects. The "before" column
+was computed with the last commit before this change (10d594b), not with the
+``master`` branch.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Value
+     - Before
+     - 0.3.0
+   * - accuracy
+     - 0.1614
+     - 0.4533
+   * - serial position curve, lowest and highest value
+     - -0.0135, 0.2974
+     - 0.3816, 0.5170
+   * - lag-CRP, lag -1 and lag +1
+     - 0, 0
+     - 0.0371, 0.0371
+   * - accuracy, ``distance='correlation'``
+     - 0.1095
+     - 0.4360
+   * - lag-CRP, lag +1, ``distance='correlation'``
+     - 0
+     - 0.0824
+
+With the default arguments the distance of the ``topics`` feature of this
+data set is the euclidean distance, the similarity is
+``exp(-1.0 * distance)``, and the weights of a recalled item are nearly the
+same for all presented items, so the curves are nearly flat.
+:doc:`tutorial/naturalistic` shows other settings.
 
 Precedence of grouping arguments and order of rows
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

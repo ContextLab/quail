@@ -8,7 +8,7 @@ import quail
 from quail.fingerprint import Fingerprint, OptimalPresenter
 
 FEATURES = ['color', 'location', 'category', 'firstLetter', 'size',
-            'wordLength', 'Temporal']
+            'wordLength', 'temporal']
 
 
 @pytest.fixture(scope='module')

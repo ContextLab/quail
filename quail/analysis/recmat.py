@@ -185,11 +185,22 @@ def _similarity_best(presented, recalled, features, distance):
         for i, feature in enumerate(features):
             get_feature = lambda x: np.array(x[feature]) if np.array(pd.notna(x['item'])).any() else np.nan
             p = np.vstack(p_list.apply(get_feature).to_numpy())
-            r = r_list.dropna().apply(get_feature).to_numpy()
-            r = np.vstack(list(filter(lambda x: (x is not np.nan) and (np.size(x) > 0), r)))
-            tmp = 1 - _distances(r, p, specs[i])
+            # the recalled items; one that does not have the feature at all
+            # (e.g. a recalled word that was not presented, given without
+            # features) has no value for it and keeps NaN
+            cells = [x for x in r_list.dropna()
+                     if np.array(pd.notna(x['item'])).any()]
+            has = np.array([feature in x for x in cells], dtype=bool)
+            r = [np.array(x[feature]) for x in cells if feature in x]
+            r = [x for x in r if np.size(x) > 0]
+            if len(r) == 0:
+                continue
+            if len(r) != has.sum():
+                has = np.ones(len(r), dtype=bool)  # (empty values: as before)
+            tmp = np.full((len(has), p.shape[0]), np.nan)
+            tmp[has] = 1 - _distances(np.vstack(r), p, specs[i])
             res[li, i, :tmp.shape[0], :] =  tmp
     # mean over the features, leaving out a feature a recalled item has no
-    # value for (NaN, e.g. the 'Temporal' value of an item that was not
+    # value for (NaN, e.g. the 'temporal' value of an item that was not
     # presented); a recall without any value stays NaN
     return nanmean(res, 1)

@@ -72,7 +72,7 @@ def test_load_transcript_missing_file(tmp_path):
         quail.load_transcript(str(tmp_path / 'absent.txt'))
 
 
-def test_recall_reader_recognises_timed_transcripts(tmp_path):
+def test_recall_reader_recognizes_timed_transcripts(tmp_path):
     folder = str(tmp_path) + os.sep
     files = {
         0: 'ROSE,1.240,1.800\nCARNATION,2.000,2.960\nTULIP,5.100,5.900\n',  # timed

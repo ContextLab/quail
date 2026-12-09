@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 import joblib
 from .egg import Egg, FriedEgg
-from .helpers import stack_eggs
+from .helpers import stack_eggs, convert_old_temporal
 from ._lazy import lazy_import
 
 # whether sqlalchemy was installed when quail was imported. sqlalchemy itself
@@ -18,6 +18,13 @@ HAS_SQLALCHEMY = importlib.util.find_spec('sqlalchemy') is not None
 
 # datasets bundled with quail (see load_example_data)
 EXAMPLE_DATASETS = ['automatic', 'manual', 'naturalistic', 'cmr', 'murd62', 'frfr']
+
+# bundled datasets whose file gives recalled items a 'temporal' value that is
+# their position in the recall sequence (the file was written by quail 0.2.x)
+# and not the serial position of the presented item they are: when these are
+# loaded, 'temporal' of the recalled items is worked out from the presented
+# items, as for an egg made from items without 'temporal'
+_STALE_REC_TEMPORAL = ('naturalistic',)
 
 # first bytes of an HDF5 file, the format of eggs saved by quail 0.2.x
 _HDF5_SIGNATURE = b'\x89HDF\r\n\x1a\n'
@@ -95,19 +102,65 @@ def _read_saved(filepath, extension, kind):
                          " (it could not be read: " + type(e).__name__ + ": " +
                          str(e) + ")") from e
 
-def _read_egg(filepath):
-    """Reads an Egg from a file written by Egg.save (or an Egg pickled whole)"""
+def _read_egg(filepath, derive_rec_temporal=False):
+    """
+    Reads an Egg from a file written by Egg.save (or an Egg pickled whole)
+
+    derive_rec_temporal : the 'temporal' values that the recalled items have
+    in the file are not used: every recalled item gets the serial position of
+    the presented item it is, as when an egg is made from items without
+    'temporal' (see _STALE_REC_TEMPORAL)
+    """
     filepath, saved = _read_saved(filepath, '.egg', 'egg')
     if isinstance(saved, Egg):
+        # the serial position feature was named 'Temporal' in development
+        # versions of quail 0.3.0: it is converted to 'temporal'
+        if isinstance(getattr(saved, 'pres', None), pd.DataFrame) and \
+                isinstance(getattr(saved, 'rec', None), pd.DataFrame):
+            dist_funcs = convert_old_temporal(
+                [saved.pres.values.tolist()], [saved.rec.values.tolist()],
+                getattr(saved, 'dist_funcs', None))
+            if dist_funcs is not None:
+                saved.dist_funcs = dist_funcs
+            if 'Temporal' in (getattr(saved, 'feature_names', None) or []):
+                names = [f for f in saved.feature_names if f != 'Temporal']
+                if 'temporal' not in names:
+                    names = ['temporal' if f == 'Temporal' else f
+                             for f in saved.feature_names]
+                saved.feature_names = names
         return saved
     if isinstance(saved, dict) and 'pres' in saved and 'rec' in saved:
         try:
+            if isinstance(saved['pres'], list) and isinstance(saved['rec'], list):
+                saved['dist_funcs'] = convert_old_temporal(
+                    saved['pres'], saved['rec'], saved.get('dist_funcs'))
+                if derive_rec_temporal:
+                    for sub in saved['rec']:
+                        for lst in sub:
+                            for cell in lst:
+                                if isinstance(cell, dict):
+                                    cell.pop('temporal', None)
             return Egg(**saved)
         except TypeError as e:
             raise ValueError(repr(filepath) + " is not a quail egg: " + str(e)) from e
     raise ValueError(repr(filepath) + " is not a quail egg (it holds " +
                      _describe(saved) + "; an egg file holds a dictionary "
                      "with 'pres' and 'rec')")
+
+def _convert_old_fegg(fegg):
+    """
+    Renames the column 'Temporal' of saved fingerprint results to 'temporal'
+
+    Development versions of quail 0.3.0 named the serial position feature
+    'Temporal'.  Results that have both columns are left as they are.
+    """
+    data = getattr(fegg, 'data', None)
+    if (getattr(fegg, 'analysis', None) == 'fingerprint'
+            and isinstance(data, pd.DataFrame)
+            and 'Temporal' in list(data.columns)
+            and 'temporal' not in list(data.columns)):
+        fegg.data = data.rename(columns={'Temporal': 'temporal'})
+    return fegg
 
 def _describe(saved):
     if isinstance(saved, dict):
@@ -147,10 +200,10 @@ def load_fegg(filepath, update=True):
     """
     filepath, saved = _read_saved(filepath, '.fegg', 'fried egg')
     if isinstance(saved, FriedEgg):
-        return saved
+        return _convert_old_fegg(saved)
     if isinstance(saved, dict) and 'data' in saved and 'analysis' in saved:
         try:
-            return FriedEgg(**saved)
+            return _convert_old_fegg(FriedEgg(**saved))
         except TypeError as e:
             raise ValueError(repr(filepath) + " is not a quail fried egg: " + str(e)) from e
     raise ValueError(repr(filepath) + " is not a quail fried egg (it holds " +
@@ -460,6 +513,47 @@ def loadEL(dbpath=None, recpath=None, remove_subs=None, wordpool=None, groupby=N
 
     Parameters
     ----------
+    dbpath : str or list of str
+        Path(s) to the psiTurk SQLite database file(s) of the experiment
+        (each has a `turkdemo` table with one row per participant).  The
+        trials of several files are put together.  Required.
+
+    recpath : str
+        Folder that holds the transcripts of the spoken recalls, ending
+        with a path separator (the file names are appended to it as they
+        are).  The transcript of list i (0 to 15) of a participant is the
+        text file `<id>/<id>-<i>.wav.txt` or `<id>-<i>.wav.txt` in this
+        folder, where `<id>` is the participant's `uniqueid` in the
+        database; it holds the recalled words separated by commas or one
+        per row.  A list without a transcript gets no recalls (and a
+        warning).  Required.
+
+    remove_subs : list of str or None
+        `uniqueid` of participants to leave out.  Default is None.
+
+    wordpool : str
+        Path to a CSV file of the stimulus words with the columns WORD,
+        CATEGORY and SIZE (such as quail/data/cut_wordpool.csv), from which
+        the category and size features of the presented words are taken.
+        Required.
+
+    groupby : dict or None
+        {'exp_version': [versions of egg 1, versions of egg 2, ...]}, where
+        each entry is one version of the experiment (the `codeversion` of
+        the database) or a list of versions: one egg is returned per entry,
+        holding the participants of those versions.  Participants of other
+        versions are left out.  None (default) returns a single egg.
+
+    experiments : list of str
+        Versions of the experiment (`codeversion` in the database) to load.
+        Required.
+
+    filters : list of functions or None
+        Further filters for the table of trials: each is called with the
+        trials as a pandas DataFrame (one row per recorded trial) and
+        returns the DataFrame to keep.  They are applied after the built-in
+        filters (experimenters and experiments).  Default is None.
+
     experimenters : list of str or None
         Sessions are kept only if the answer to the first question of the
         session's questionnaire (Q1, the name of the experimenter) is one of
@@ -469,11 +563,22 @@ def loadEL(dbpath=None, recpath=None, remove_subs=None, wordpool=None, groupby=N
         experimenters of the original study, as before this argument
         existed.
 
-    Recall times are not loaded: the eggs have no rec_onsets or rec_offsets,
-    even if the transcripts hold word times.
+    Returns
+    ----------
+    eggs : quail.Egg or list of quail.Egg
+        One egg (a list of eggs if `groupby` has more than one entry) with
+        the participants who completed all 16 lists.  Presented items have
+        the features 'color' (red, green, blue), 'location' (top, left; in
+        percent of the screen), 'category', 'size', 'wordLength' and
+        'firstLetter'; recalled words that were presented on their list
+        have the features of the presented word.  `egg.meta['ids']` lists
+        the `uniqueid` of the participants, in order.
 
     Notes
     ----------
+    Recall times are not loaded: the eggs have no rec_onsets or rec_offsets,
+    even if the transcripts hold word times.
+
     sqlalchemy (the "efficient-learning" extra of quail) is not imported
     until a database is read. If it is missing, it is installed into the
     running Python environment at that point (a line saying so is printed to
@@ -773,7 +878,7 @@ def load_example_data(dataset='automatic'):
     recall experiment as described here: https://psyarxiv.com/psh48/. The subjects
     studied 8 lists of 16 words each and then performed a free recall test.
 
-    The naturalistic example data is is an egg containing 17 subjects who viewed and verbally
+    The naturalistic example data is an egg containing 17 subjects who viewed and verbally
     recounted an episode of the BBC series Sherlock, as described here:
     https://www.nature.com/articles/nn.4450. We fit a topic model to hand-annotated
     text-descriptions of scenes from the video and used the model to transform both the
@@ -784,26 +889,30 @@ def load_example_data(dataset='automatic'):
     The cmr example data contains behavioral data from Polyn, Norman & Kahana (2009),
     "A Context Maintenance and Retrieval Model of Organizational Processes in Free Recall",
     Psychological Review, Vol. 116 (1), 129-156. The dataset contains 45 subjects who
-    studied lists of 24 words each using either SIZE or ANIMACY encoding tasks.
-    List types include: SIZE-only (listType=0), ANIMACY-only (listType=1), and
-    task-shift lists (listType=2) where participants alternated between encoding tasks.
-    Features include: item (word), task (SIZE or ANIMACY), temporal (serial position),
-    and wordpool_idx (index into the original wordpool).
+    studied lists of 24 words each using a size or an animacy encoding task.
+    There are three kinds of list (the feature 'Condition'): 'Control size' (every
+    word judged for size), 'Control animacy' (every word judged for animacy) and
+    'Shift' (the task changed within the list). The items are words; their features
+    are 'Task' ('Size' or 'Animacy'), 'Wordpool index' (index of the word in the
+    original wordpool), 'Condition' and 'temporal' (serial position, from 0).
 
     The murd62 example data contains behavioral data from Murdock (1962), "The serial
     position effect of free recall", Journal of Experimental Psychology, 64(5), 482-488.
     The dataset contains 7200 trials across 6 experimental conditions varying in list
     length (10, 15, 20, 30, or 40 items) and presentation rate (1 or 2 seconds per item).
     Conditions: LL10-2s, LL15-2s, LL20-1s, LL20-2s, LL30-1s, LL40-1s.
-    Features include: item, temporal (serial position), list_length, rate, and condition.
+    The items are numbers (the words themselves are not part of the data); their
+    features are 'List length', 'Rate' (seconds per item), 'Condition' (e.g.
+    'LL10-2s') and 'temporal' (serial position, from 0).
 
     The frfr example data contains behavioral data from a series of free recall experiments
     investigating how different word features affect memory organization. The dataset contains
     452 subjects across 11 experimental conditions: feature-rich (all features varied),
     category, color, length, first-letter, location, size, adaptive, reduced, reduced-early,
-    and reduced-late. Each subject studied 16 lists of 16 words. Features include: item,
-    category, color, location, size, firstLetter, wordLength, temporal (serial position),
-    condition (experiment type), and list_type (early or late lists).
+    and reduced-late. Each subject studied 16 lists of 16 words. The items are words;
+    their features are 'Category', 'First letter', 'Size', 'Word length', 'Color',
+    'Location', 'Condition' (the experimental condition, e.g. 'Feature rich'),
+    'List type' ('Early' or 'Late') and 'temporal' (serial position, from 0).
     Reference: Heusser, A.C., Fitzpatrick, P.C., & Manning, J.R. (2018). How is experience
     transformed into memory? bioRxiv. https://doi.org/10.1101/409987
 
@@ -829,4 +938,4 @@ def load_example_data(dataset='automatic'):
 
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data',
                         dataset + '.egg')
-    return _read_egg(path).crack()
+    return _read_egg(path, dataset in _STALE_REC_TEMPORAL).crack()

@@ -199,7 +199,7 @@ def test_several_features_average_the_clipped_similarities():
     # one feature at a time
     W = smooth_weights(egg, features='v', similarity='cosine')[0]
     np.testing.assert_allclose(W, [[3/7, 4/7], [4/7, 3/7]], atol=1e-12)
-    # the 'Temporal' feature quail adds is NaN for a recalled item that was
+    # the 'temporal' feature quail adds is NaN for a recalled item that was
     # not presented, so the default features give the same as ['u', 'v']
     by_default = smooth_weights(egg, similarity='cosine')[0]
     np.testing.assert_allclose(by_default, [[2/3, 1/3], [4/7, 3/7]], atol=1e-12)

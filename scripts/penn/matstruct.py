@@ -320,8 +320,8 @@ def polyn2009a(raw):
     d = D.full
     key = lambda s, i: (int(s.subject[i]), int(s.session[i]),
                         tuple(np.asarray(s.pres_itemnos)[i].tolist()))
-    analysed = {key(s, i) for s in (D.co, D.sh) for i in range(len(s.subject))}
-    in_set = np.array([key(d, i) in analysed for i in range(len(d.subject))])
+    analyzed = {key(s, i) for s in (D.co, D.sh) for i in range(len(s.subject))}
+    in_set = np.array([key(d, i) in analyzed for i in range(len(d.subject))])
     c = {}
     task = np.array([[TASK[int(x)] for x in row] for row in np.asarray(d.pres_task)], dtype=object)
     react = np.asarray(d.react_time).astype(float) / 1000.0
@@ -446,7 +446,7 @@ def klein(raw):
     notes = ['README: "The .cond field of the .mat file indicates the condition: 0 = FR-V, 1 = FR-C, '
              '2 = SR." All three conditions (105 rows each per subject) are in this one egg, in file '
              "order; the feature 'condition' and meta['lists'] say which is which. SR is serial "
-             'recall, not free recall: select lists by condition before analysing.',
+             'recall, not free recall: select lists by condition before analyzing.',
              "Multi-trial data: every list occupies 5 successive rows with the same value of the "
              "file's `trial` field (feature 'list_number'); 'attempt' (1-5) is the position of the "
              'row among them, derived from row order (the file has no such field). The same words '

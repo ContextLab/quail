@@ -43,7 +43,7 @@ def test_chunk_keeps_groups_times_and_meta():
     egg = Egg(pres=pres, rec=rec, rec_onsets=on, rec_offsets=off,
               listgroup=[['x', 'y'], ['y', 'x']], subjgroup=['g1', 'g2'],
               subjname='Person', listname='Block', meta={'study': 1},
-              dist_funcs={'Temporal': 'cityblock'})
+              dist_funcs={'temporal': 'cityblock'})
     for subj, lst in [([1], [1]), ([0, 1], [0]), ([1], [0, 1]), ([0, 1], [0, 1])]:
         chunk = chunk_egg(egg, subj, lst)
         assert_same_egg(chunk, crack_egg(egg, subj, lst))
@@ -59,7 +59,7 @@ def test_chunk_keeps_groups_times_and_meta():
 
 
 def test_chunk_falls_back_for_irregular_eggs():
-    # an egg made from DataFrames has no 'Temporal' key in its cells: crack
+    # an egg made from DataFrames has no 'temporal' key in its cells: crack
     # (the Egg constructor) adds it, so chunk_egg must hand over to crack
     index = pd.MultiIndex.from_product([[0, 1], [0, 1]], names=['Subject', 'List'])
     cells = lambda words: [{'item': w} for w in words]
@@ -67,7 +67,7 @@ def test_chunk_falls_back_for_irregular_eggs():
     rec = pd.DataFrame([cells('ba'), cells('fd'), cells('cb'), cells('ed')], index=index)
     egg = Egg(pres=pres, rec=rec)
     chunk = chunk_egg(egg, [1], [0])
-    assert 'Temporal' in chunk.dist_funcs
+    assert 'temporal' in chunk.dist_funcs
     assert chunk.get_rec_items().values.tolist() == [['c', 'b']]
     acc = egg.analyze('accuracy').data.values[:, 0].tolist()
     assert acc == pytest.approx([2 / 3] * 4)

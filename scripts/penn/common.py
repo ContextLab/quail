@@ -68,13 +68,13 @@ def build_egg(trials, meta, list_features=(), with_times=None):
     """
     Builds a quail.Egg from trials.
 
-    Presented items are {'item', 'Temporal', ...features}; 'Temporal' is the
+    Presented items are {'item', 'temporal', ...features}; 'temporal' is the
     0-based serial position, which is what quail.Egg would add itself (it is
     set here so that recalled items carry the position of the item they
     match rather than their output position).  Recalled items are a copy of
     the presented item plus 'recall_type' ('correct', 'prior-list',
     'extra-list', 'intrusion'), 'intrusion_lag' and any `extra` keys.
-    Intrusions have the item features set to None ('Temporal' NaN) unless the
+    Intrusions have the item features set to None ('temporal' NaN) unless the
     data give them.
     """
     import quail
@@ -91,7 +91,7 @@ def build_egg(trials, meta, list_features=(), with_times=None):
             shared = {k: _plain(t['info'][k]) for k in list_features}
             p_list = []
             for i, item in enumerate(t['pres']):
-                d = {'item': str(item['item']), 'Temporal': i}
+                d = {'item': str(item['item']), 'temporal': i}
                 d.update({k: _plain(v) for k, v in item.items() if k != 'item'})
                 d.update(shared)
                 p_list.append(d)
@@ -103,7 +103,7 @@ def build_egg(trials, meta, list_features=(), with_times=None):
                 else:
                     d = {'item': INTRUSION if r['item'] is None else str(r['item'])}
                     for k in feature_keys:
-                        d[k] = NAN if k == 'Temporal' else None
+                        d[k] = NAN if k == 'temporal' else None
                     d.update(shared)
                     d.update({k: _plain(v) for k, v in r['feats'].items()})
                 d['recall_type'] = r['kind']

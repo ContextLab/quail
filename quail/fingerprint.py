@@ -6,7 +6,7 @@ import warnings
 from joblib import Parallel, delayed
 import multiprocessing
 from .egg import Egg
-from .helpers import parse_egg
+from .helpers import parse_egg, old_temporal_alias
 from .analysis.analysis import _analyze_chunk
 from .analysis.clustering import fingerprint_helper
 from .distance import get_distance
@@ -86,6 +86,10 @@ class Fingerprint(object):
                  permute=False, nperms=1000, parallel=False):
 
         self.history = []
+
+        # 'Temporal' is accepted for 'temporal' (with a DeprecationWarning)
+        features = old_temporal_alias(features, 'features')
+        state = old_temporal_alias(state, 'state')
 
         if features is None or (isinstance(features, str) and features == 'all'):
             self.features = None
@@ -187,6 +191,16 @@ class Fingerprint(object):
         self.history.append(next_weights)
 
     def get_features(self):
+        """
+        Returns the names of the features of the fingerprint
+
+        Returns
+        ----------
+        features : list or None
+            The feature names, in the order of the values in `state`.  None
+            if the fingerprint was made without feature names and has not
+            been computed from an egg yet.
+        """
         return self.features
 
 class OptimalPresenter(object):
@@ -252,6 +266,11 @@ class OptimalPresenter(object):
 
         if fingerprint is not None:
             self.params['fingerprint'] = fingerprint
+
+        # 'Temporal' is accepted for 'temporal' (with a DeprecationWarning)
+        features = old_temporal_alias(features, 'features')
+        if isinstance(features, str):
+            features = [features]
 
         # name the fingerprint's features if it does not have names yet
         if features is not None:
@@ -456,7 +475,9 @@ def _resolve_features(egg, fp_features):
     egg_features = [f for f in feature_dicts[0] if f != 'item']
     if fp_features is None:
         return egg_features
-    fp_features = list(fp_features)
+    # (a fingerprint whose features were set by hand may still use the old
+    # name 'Temporal' of the serial position feature)
+    fp_features = old_temporal_alias(list(fp_features), 'the fingerprint features')
     missing = [f for f in fp_features if f not in egg_features]
     if missing:
         warnings.warn('The fingerprint features ' + str(missing) + ' are not '

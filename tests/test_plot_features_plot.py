@@ -16,7 +16,7 @@ import quail
 
 N_SUBJECTS = 7
 FEATURES = ['color', 'location', 'category', 'firstLetter', 'size',
-            'wordLength', 'Temporal']
+            'wordLength', 'temporal']
 
 
 @pytest.fixture(scope='module')
@@ -327,7 +327,7 @@ def test_list_valued_keywords_follow_the_documented_rule(grouped):
     assert [t.get_text() for t in axes[0].get_legend().get_texts()] == ['early']
     assert [t.get_text() for t in axes[1].get_legend().get_texts()] == [
         'early', 'late']
-    # ... and for a palette given as a list of colours
+    # ... and for a palette given as a list of colors
     axes = quail.plot(results, palette=['red', 'blue'], errorbar=None)
     for ax in axes:
         assert [to_rgb(l.get_color()) for l in drawn_lines(ax)] == [
@@ -591,7 +591,7 @@ def test_kde_fingerprint_draws_one_curve_per_feature(ungrouped):
     assert ax.get_xlim() == pytest.approx((np.nanmin(fegg.data.values),
                                            np.nanmax(fegg.data.values)))
     # every curve is the density of one feature's scores: it covers exactly
-    # the range of that feature's scores, in that feature's legend colour
+    # the range of that feature's scores, in that feature's legend color
     for feature, handle in zip(FEATURES, legend.legend_handles):
         scores = fegg.data[feature].dropna()
         match = [l for l in lines
@@ -603,7 +603,7 @@ def test_kde_fingerprint_draws_one_curve_per_feature(ungrouped):
         assert np.all(y >= 0)
         # a density: the largest value is near where the scores are
         assert scores.min() <= x[np.argmax(y)] <= scores.max()
-    # different features have different colours
+    # different features have different colors
     assert len(set(to_rgb(l.get_color()) for l in lines)) == len(FEATURES)
 
 

@@ -139,7 +139,17 @@ def load_legacy_egg(path):
         raise ValueError(repr(os.fspath(path)) + " is an HDF5 file, but not a "
                          "quail 0.2.x egg (it holds " + _describe(saved) + ")")
     # eggs saved under Python 2 hold their strings as bytes
-    return Egg(**{k: _bytes_to_text(saved[k]) for k in _EGG_FIELDS if k in saved})
+    fields = {k: _bytes_to_text(saved[k]) for k in _EGG_FIELDS if k in saved}
+    # quail 0.2.x named the serial position feature 'temporal', as this
+    # version does; a 'Temporal' key (the name in development versions of
+    # quail 0.3.0) is converted
+    if isinstance(fields['pres'], list) and isinstance(fields['rec'], list):
+        from .helpers import convert_old_temporal
+        dist_funcs = convert_old_temporal(fields['pres'], fields['rec'],
+                                          fields.get('dist_funcs'))
+        if 'dist_funcs' in fields:
+            fields['dist_funcs'] = dist_funcs
+    return Egg(**fields)
 
 
 def load_legacy_fegg(path):

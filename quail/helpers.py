@@ -1,5 +1,7 @@
 #!/usr/bin/env python
 
+import os
+import sys
 import time
 import warnings
 import pandas as pd
@@ -129,21 +131,183 @@ def match_presented(pres_items, rec_items):
         indices.append(where[k] if k < len(where) else where[0])
     return indices
 
+TEMPORAL = 'temporal'
+# the name the serial position feature had in development versions of quail
+# 0.3.0, still accepted (see old_temporal_alias and convert_old_temporal)
+OLD_TEMPORAL = 'Temporal'
+
+def _warn_old_temporal(what):
+    """Warns, at the first caller outside quail, that 'Temporal' was used"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    level, frame = 2, sys._getframe(1)
+    while frame is not None and os.path.abspath(
+            frame.f_code.co_filename).startswith(here + os.sep):
+        level, frame = level + 1, frame.f_back
+    warnings.warn("The feature name 'Temporal' (in %s) is deprecated: the "
+                  "serial position feature that quail adds to every item is "
+                  "named 'temporal'. Use 'temporal'." % (what,),
+                  DeprecationWarning, stacklevel=level)
+
+def old_temporal_alias(names, what='features'):
+    """
+    Replaces the old feature name 'Temporal' by 'temporal' in an argument
+
+    names : None, a feature name, a list or tuple of feature names, a
+        dictionary keyed by feature name or a pandas Series indexed by
+        feature name.  Anything else is returned as it is.
+
+    what : str
+        What the argument is, for the warning.
+
+    Returns the argument with 'Temporal' replaced by 'temporal' (a copy; the
+    argument itself is not changed) and gives a DeprecationWarning if it was
+    there.  'Temporal' is left alone where 'temporal' is given as well, and
+    no other name is touched, whatever its case.
+    """
+    if isinstance(names, str):
+        if names == OLD_TEMPORAL:
+            _warn_old_temporal(what)
+            return TEMPORAL
+        return names
+    if isinstance(names, (list, tuple)):
+        if any(isinstance(n, str) and n == OLD_TEMPORAL for n in names) \
+                and not any(isinstance(n, str) and n == TEMPORAL for n in names):
+            _warn_old_temporal(what)
+            return type(names)(TEMPORAL if isinstance(n, str)
+                               and n == OLD_TEMPORAL else n for n in names)
+        return names
+    if isinstance(names, dict):
+        if OLD_TEMPORAL in names and TEMPORAL not in names:
+            _warn_old_temporal(what)
+            return type(names)((TEMPORAL if isinstance(k, str)
+                                and k == OLD_TEMPORAL else k, v)
+                               for k, v in names.items())
+        return names
+    if isinstance(names, pd.Series):
+        if OLD_TEMPORAL in names.index and TEMPORAL not in names.index:
+            _warn_old_temporal(what)
+            return names.rename({OLD_TEMPORAL: TEMPORAL})
+        return names
+    return names
+
+def _rename_key(cell, old, new):
+    """Renames a key of a dictionary in place, keeping the order of its keys"""
+    items = [(new if k == old else k, v) for k, v in cell.items()]
+    cell.clear()
+    cell.update(items)
+
+def _same_value(a, b):
+    try:
+        if a is b or bool(a == b):
+            return True
+        return bool(a != a) and bool(b != b)  # both NaN
+    except (TypeError, ValueError):
+        return bool(np.array_equal(a, b))
+
+def convert_old_temporal(pres, rec, dist_funcs=None):
+    """
+    Renames the old serial position feature 'Temporal' of items to 'temporal'
+
+    Development versions of quail 0.3.0 named the serial position feature
+    'Temporal'; it is 'temporal', as in quail 0.2.x.  Items are changed in
+    place; nothing is done to an egg without a 'Temporal' key.
+
+    pres, rec : nested lists (subjects x lists x items) of the cells of an
+        egg.  Cells that are not dictionaries are skipped.
+
+    dist_funcs : dict or None
+        Distance functions by feature name (not changed).
+
+    Returns
+    ----------
+    dist_funcs : dict or None
+        dist_funcs with the key 'Temporal' renamed to 'temporal' (or
+        removed, if there is a 'temporal' entry as well)
+
+    The rule, judged over all presented items of the egg:
+
+    - only one of the two keys is used: it becomes (or stays) 'temporal';
+    - both are used and have the same value in every presented item that has
+      both: 'Temporal' is removed.  A recalled item that has both keeps the
+      value of 'Temporal' (the serial position of the presented item it is,
+      which is what the development versions computed) under 'temporal';
+    - both are used and differ: if 'temporal' is the serial position (0, 1,
+      2, ... within each list) of every presented item that has it,
+      'temporal' is kept, 'Temporal' is removed from presented and recalled
+      items and a UserWarning says so; otherwise a ValueError is raised.
+    """
+    def cells(table):
+        for sub in table:
+            for lst in sub:
+                for i, c in enumerate(lst):
+                    if isinstance(c, dict):
+                        yield i, c
+
+    old_pres = [(i, c) for i, c in cells(pres) if OLD_TEMPORAL in c]
+    old_rec = [c for i, c in cells(rec) if OLD_TEMPORAL in c]
+    if dist_funcs is not None and OLD_TEMPORAL in dist_funcs:
+        dist_funcs = dict(dist_funcs)
+        if TEMPORAL in dist_funcs:
+            del dist_funcs[OLD_TEMPORAL]
+        else:
+            _rename_key(dist_funcs, OLD_TEMPORAL, TEMPORAL)
+    if not old_pres and not old_rec:
+        return dist_funcs
+
+    both = [(i, c) for i, c in old_pres if TEMPORAL in c]
+    keep_old_in_rec = True
+    if any(not _same_value(c[OLD_TEMPORAL], c[TEMPORAL]) for i, c in both):
+        if not all(_same_value(c[TEMPORAL], i) for i, c in cells(pres)
+                   if TEMPORAL in c):
+            raise ValueError(
+                "The presented items have two features whose names differ "
+                "only by case, 'temporal' and 'Temporal', with different "
+                "values, and 'temporal' is not the serial position of the "
+                "items (0, 1, 2, ... within each list). 'temporal' is the "
+                "name of the serial position feature that quail adds to "
+                "every item (it was named 'Temporal' in development versions "
+                "of quail 0.3.0): rename your own feature(s) to something "
+                "other than 'temporal' and 'Temporal'.")
+        warnings.warn("The items have both a 'temporal' feature, which is "
+                      "their serial position, and a 'Temporal' feature with "
+                      "other values. 'Temporal' was the name of the serial "
+                      "position feature in development versions of quail "
+                      "0.3.0 and is not kept as a feature of its own: the "
+                      "'Temporal' values were dropped. Rename that feature "
+                      "to keep it.")
+        keep_old_in_rec = False
+
+    for i, c in old_pres:
+        if TEMPORAL in c:
+            del c[OLD_TEMPORAL]
+        else:
+            _rename_key(c, OLD_TEMPORAL, TEMPORAL)
+    for c in old_rec:
+        if OLD_TEMPORAL not in c:
+            continue  # the same dictionary as a presented item, done above
+        if TEMPORAL in c:
+            if keep_old_in_rec:
+                c[TEMPORAL] = c[OLD_TEMPORAL]
+            del c[OLD_TEMPORAL]
+        else:
+            _rename_key(c, OLD_TEMPORAL, TEMPORAL)
+    return dist_funcs
+
 def add_rec_temporal(pres, rec):
     """
-    Gives recalled items without a 'Temporal' feature the 'Temporal' value
+    Gives recalled items without a 'temporal' feature the 'temporal' value
     of the presented item they are (see match_presented), in place
 
     pres, rec : nested lists (subjects x lists x items) of item dictionaries
 
     A recalled item that was not presented on its list (an intrusion) gets
     NaN: it has no serial position.  Recalled items that already have a
-    'Temporal' value keep it.  Entries that are not items (padding) are not
+    'temporal' value keep it.  Entries that are not items (padding) are not
     touched.
     """
     for psub, rsub in zip(pres, rec):
         for plist, rlist in zip(psub, rsub):
-            cells = [c for c in rlist if has_item(c) and 'Temporal' not in c]
+            cells = [c for c in rlist if has_item(c) and 'temporal' not in c]
             if len(cells) == 0:
                 continue
             shown = [c for c in plist if has_item(c)]
@@ -154,8 +318,8 @@ def add_rec_temporal(pres, rec):
             where = match_presented([c['item'] for c in shown],
                                     [c['item'] for c in recalled])
             for c, i in zip(recalled, where):
-                if 'Temporal' not in c:
-                    c['Temporal'] = shown[i].get('Temporal', np.nan) if i >= 0 else np.nan
+                if 'temporal' not in c:
+                    c['temporal'] = shown[i].get('temporal', np.nan) if i >= 0 else np.nan
 
 def times2df(times, like, name):
     """
@@ -620,8 +784,8 @@ def chunk_egg(egg, subjects, lists, rows=None):
         first_rec = rec.values[take[0], 0]
         # the Egg constructor would add these keys to the cells
         regular = (isinstance(first, dict) and 'item' in first
-                   and 'Temporal' in first and isinstance(first_rec, dict)
-                   and (not has_item(first_rec) or 'Temporal' in first_rec))
+                   and 'temporal' in first and isinstance(first_rec, dict)
+                   and (not has_item(first_rec) or 'temporal' in first_rec))
     else:
         regular = False
     if not regular:

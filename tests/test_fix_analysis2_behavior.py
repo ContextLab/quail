@@ -258,7 +258,7 @@ def test_example_data_lists_with_intrusions_are_scored():
     finite = temporal[np.isfinite(temporal)]
     assert len(finite) > 0.9 * len(temporal)
     assert finite.min() >= 0 and finite.max() <= 1
-    # people recall neighbouring items together more often than chance (0.5)
+    # people recall neighboring items together more often than chance (0.5)
     assert finite.mean() > 0.55
 
 

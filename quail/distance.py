@@ -3,6 +3,10 @@ from functools import lru_cache
 import numpy as np
 from scipy.spatial.distance import cdist
 
+# the names `from quail.distance import *` gives (quail/__init__.py)
+__all__ = ['match', 'correlation', 'euclidean', 'dist_funcs', 'get_distance',
+           'feature_distances']
+
 def match(a, b):
     "Returns 0 if match and 1 otherwise"
     return int(not np.array_equal(a, b))

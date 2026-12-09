@@ -649,8 +649,8 @@ def test_datasets_stored_outside_the_file_are_refused(tmp_path):
 @pytest.mark.parametrize('loader', ['load', 'load_egg'])
 @pytest.mark.parametrize('name', ['words', 'features', 'arrays'])
 def test_public_loaders_read_legacy_eggs(loader, name):
-    """quail.load and quail.load_egg recognise a 0.2.x egg by its contents and
-    give the same egg as the legacy reader, ready to analyse."""
+    """quail.load and quail.load_egg recognize a 0.2.x egg by its contents and
+    give the same egg as the legacy reader, ready to analyze."""
     pytest.importorskip('h5py')
     if name == 'arrays':
         pytest.importorskip('hdf5plugin')  # blosc-compressed
@@ -666,7 +666,7 @@ def test_public_loaders_read_legacy_eggs(loader, name):
     # the extension can be left out, as for new eggs
     again = getattr(quail, loader)(path[:-len('.egg')])
     assert again.get_pres_items().equals(direct.get_pres_items())
-    # and the loaded egg can be analysed and saved in the new format
+    # and the loaded egg can be analyzed and saved in the new format
     assert np.allclose(egg.analyze('accuracy').data.values,
                        direct.analyze('accuracy').data.values, equal_nan=True)
 
