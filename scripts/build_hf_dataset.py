@@ -254,7 +254,7 @@ def set_revision(commit, path=DATASETS_PY):
 def index_md(index):
     lines = ['# Index of datasets', '',
              'One entry per file. `index.json` holds the same information in machine-readable form. '
-             'Dataset names are citation keys of the Context Lab bibliography (cdl.bib), plus a '
+             'Dataset names are citation keys of the [Context Lab bibliography](https://github.com/ContextLab/CDL-bibliography) (cdl.bib), plus a '
              'short label when one paper has several datasets; citations were checked against '
              'Crossref.', '']
     for name, e in index['datasets'].items():
@@ -298,16 +298,16 @@ size_categories:
 # Context Lab data
 
 Behavioral data from free-recall experiments, stored as quail eggs (`.egg` files, read with the
-Python package [quail]({quail})). This repository holds {n} datasets ({mb:.0f} MB).
+Python package [quail]({quail})). This repository holds {n} datasets ({mb:.0f} MB). See [index.md](https://huggingface.co/datasets/contextlab/data/blob/main/index.md) for a description of each dataset.
 
 ## Layout
 
 - `behavioral/<name>.egg`: one file per dataset, behavioral (non-EEG) experiments.
 - `eeg/`: for EEG experiments. There are no EEG datasets yet.
-- `index.md`, `index.json`: for every dataset, the file, its size and sha256, the DOI, the full
+- [`index.md`](https://huggingface.co/datasets/contextlab/data/blob/main/index.md), `index.json`: for every dataset, the file, its size and sha256, the DOI, the full
   citation, a short description of the data and where they come from.
 
-Dataset names are citation keys of the Context Lab bibliography (cdl.bib), with a short
+Dataset names are citation keys of the [Context Lab bibliography](https://github.com/ContextLab/CDL-bibliography) (cdl.bib), with a short
 lower-case label when one paper has several datasets (e.g. `HowaKaha99-exp1-immediate`).
 
 ## Loading
@@ -337,7 +337,7 @@ code is `scripts/penn/` in the quail repository.
 The Penn datasets were compiled by Michael Kahana and the University of Pennsylvania Computational
 Memory Lab. The datasets have been converted from their public data archive.
 
-If you use a dataset, please cite the paper listed for it in index.md.
+If you use a dataset, please cite the paper listed for it in [index.md](https://huggingface.co/datasets/contextlab/data/blob/main/index.md).
 
 The source archive does not state a license.
 '''.format(size_cat=size_cat, quail=QUAIL_URL, n=n, mb=total / 1e6, page=ARCHIVE_PAGE,
