@@ -22,7 +22,7 @@ from .helpers import (list2pd, default_dist_funcs, crack_egg, fill_missing,
 #
 # Version 1 (development versions of quail 0.3.0, never released) saved the
 # DataFrame itself under 'data' and had no 'format_version'.  Such files still
-# load wherever pandas can unpickle them (see quail.load_fegg).
+# load wherever pandas can unpickle them (see quail.load).
 FEGG_FORMAT_VERSION = 2
 
 # numpy kinds of the columns and index levels that are saved as numpy arrays:

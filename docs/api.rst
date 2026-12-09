@@ -34,8 +34,6 @@ Eggs and fried eggs are saved with :meth:`quail.Egg.save` and
 
 .. autofunction:: quail.load_egg
 
-.. autofunction:: quail.load_fegg
-
 .. autofunction:: quail.load_example_data
 
 .. autofunction:: quail.load_transcript
@@ -120,7 +118,7 @@ Optional dependencies
 Eggs saved by quail 0.2.x
 -------------------------
 
-:func:`quail.load`, :func:`quail.load_egg` and :func:`quail.load_fegg`
+:func:`quail.load` (for eggs and fried eggs) and :func:`quail.load_egg`
 call these functions when a file is in the old format.
 
 .. automodule:: quail.legacy
