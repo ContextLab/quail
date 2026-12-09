@@ -38,38 +38,157 @@ def snapshot_date(timestamp):
     return '%s-%s-%sT%s:%s:%sZ' % (t[:4], t[4:6], t[6:8], t[8:10], t[10:12], t[12:14])
 
 
-def convert(name, raw):
-    """Reads one experiment.  Returns (egg, trials, repeat_codes)."""
-    archive, experiment, family, loader = specs.EGGS[name]
+SHARED_NOTES = [
+    "Recalled items carry 'recall_type': 'correct', 'prior-list', 'extra-list' or 'intrusion' (an "
+    "intrusion whose kind the data do not code), and 'intrusion_lag' (lists back, prior-list "
+    "intrusions only). An intrusion whose word the data do not give has the item '%s'. Repeats "
+    "are kept as repeated recalls." % common.INTRUSION,
+    "Subjects are numbered 0..n-1 in the egg in order of first appearance in the file; "
+    "meta['subjects'] gives the original labels and meta['lists'] the list-level fields of every "
+    "list of every subject.",
+]
+
+
+def _times_note(checks):
+    return ('Recall times: %(lists_with_negative_time)d list(s) have a negative time and '
+            '%(lists_with_decreasing_time)d list(s) have times that decrease within the list; '
+            '%(responses_without_time)d response(s) have no time (NaN).' % checks)
+
+
+def _source_meta(name, archive, experiment):
+    src = ARCHIVES[archive]
+    return dict(name=name, archive=archive, experiment=experiment, citation=src['citation'],
+                source_url=src['source_url'], wayback_timestamp=src['wayback_timestamp'],
+                sha256=src['sha256'])
+
+
+def _load_part(part, raw):
+    archive, experiment, family, loader = specs.PARTS[part]
     if not os.path.isdir(os.path.join(raw, archive)):
         raise FileNotFoundError('no folder %s in %s' % (archive, raw))
     out = loader(raw)
+    return out, out.get('repeat_codes', specs.REPEAT_CODES[family])
+
+
+def convert_part(part, raw):
+    """Reads one part (specs.PARTS) into an egg of its own.  Returns (egg, trials,
+    repeat_codes).  A study of one part is converted this way; the parts of a study of
+    several parts are combined by `convert` (and each is converted alone, with this
+    function, by the tests that compare the combined egg with its parts)."""
+    archive, experiment = specs.PARTS[part][:2]
+    out, repeat_codes = _load_part(part, raw)
     trials = out['trials']
-    src = ARCHIVES[archive]
     checks = common.time_checks(trials)
-    notes = list(out['notes'])
-    notes.append("Recalled items carry 'recall_type': 'correct', 'prior-list', 'extra-list' or "
-                 "'intrusion' (an intrusion whose kind the data do not code), and 'intrusion_lag' "
-                 "(lists back, prior-list intrusions only). An intrusion whose word the data do "
-                 "not give has the item '%s'. Repeats are kept as repeated recalls."
-                 % common.INTRUSION)
-    notes.append("Subjects are numbered 0..n-1 in the egg in order of first appearance in the "
-                 "file; meta['subjects'] gives the original labels and meta['lists'] the "
-                 "list-level fields of every list of every subject.")
+    notes = list(out['notes']) + SHARED_NOTES
     if checks['lists_with_times']:
-        notes.append('Recall times: %(lists_with_negative_time)d list(s) have a negative time and '
-                     '%(lists_with_decreasing_time)d list(s) have times that decrease within the '
-                     'list; %(responses_without_time)d response(s) have no time (NaN).' % checks)
-    meta = dict(name=name, archive=archive, experiment=experiment,
-                citation=src['citation'], source_url=src['source_url'],
-                wayback_timestamp=src['wayback_timestamp'], sha256=src['sha256'],
-                items=out['items'], conversion_notes=notes, time_checks=checks)
+        notes.append(_times_note(checks))
+    meta = _source_meta(part, archive, experiment)
+    meta.update(items=out['items'], conversion_notes=notes, time_checks=checks)
     meta.update(out.get('meta_extra', {}))
     # date_created is the time of the archive snapshot, so that the egg file depends only
     # on the archive and the code (not on when the conversion ran)
     egg = common.build_egg(trials, meta, list_features=out.get('list_features', ()),
-                           date_created=snapshot_date(src['wayback_timestamp']))
-    return egg, trials, out.get('repeat_codes', specs.REPEAT_CODES[family])
+                           date_created=snapshot_date(ARCHIVES[archive]['wayback_timestamp']))
+    return egg, trials, repeat_codes
+
+
+def convert(name, raw):
+    """Reads one egg of specs.EGGS.  Returns (egg, trials, repeat_codes)."""
+    if name not in specs.STUDIES:
+        return convert_part(name, raw)
+    study = specs.STUDIES[name]
+    archive = specs.EGGS[name][0]
+    trials, notes, list_features, items, repeat_codes, extra = [], [], [], set(), set(), {}
+    part_notes = []
+    for part, condition, group in study['parts']:
+        if specs.PARTS[part][0] != archive:
+            raise ValueError('%s: the parts come from different archives' % name)
+        out, codes = _load_part(part, raw)
+        repeat_codes.add(tuple(codes))
+        items.add(out['items'])
+        list_features += [k for k in out.get('list_features', ()) if k not in list_features]
+        for t in out['trials']:
+            # subjects of different between-subject conditions are different people, even
+            # where the files use the same subject numbers
+            t['key'] = (condition, t['subject'])
+            t['condition'] = condition
+            t['listgroup'] = group(t['info']) if callable(group) else group
+            trials.append(t)
+        if group is None:
+            label = condition
+        elif callable(group):
+            label = part if condition is None else '%s, all lists' % condition
+        else:
+            label = group if condition is None else '%s, %s' % (condition, group)
+        part_notes.append((label, out['notes']))
+        for k, v in out.get('meta_extra', {}).items():
+            extra.setdefault(k, {})[label] = v
+    if len(repeat_codes) != 1 or len(items) != 1:
+        raise ValueError('%s: the parts differ in repeat codes or kind of items' % name)
+    if study.get('order'):
+        # each subject's lists in the order in which they were run
+        subjects, grouped = common.group_by_subject(trials)
+        trials = [t for sub in grouped for t in sorted(sub, key=study['order'])]
+    subjects, grouped = common.group_by_subject(trials)
+    conditions = [sub[0]['condition'] for sub in grouped]
+    has_lists = any(group is not None for _, _, group in study['parts'])
+    labels = [[t['listgroup'] for t in sub] for sub in grouped]
+    n_lists = max(len(sub) for sub in grouped)
+
+    # notes: the design first, then the notes of every part (a note shared by all parts once)
+    design = {'between': 'between-subject conditions', 'within': 'within-subject conditions',
+              'mixed': 'between- and within-subject conditions'}[study['design']]
+    notes.append('One egg for the whole study (%s), combined from %d parts of the archive: %s.'
+                 % (design, len(study['parts']), '; '.join(
+                     '%s (%s)' % (part, specs.PARTS[part][1]) for part, _, _ in study['parts'])))
+    notes.append('How the archive shows the design: ' + study['evidence'])
+    notes += ['From the paper: ' + n for n in study.get('paper_notes', ())]
+    if any(c is not None for c in conditions):
+        notes.append("meta['condition'] gives the between-subject condition of each subject (%s). "
+                     "Subjects of different conditions are different subjects of the egg even "
+                     "where their files use the same subject number; meta['subjects'] keeps the "
+                     "numbers of the files. Group them with "
+                     "egg.analyze(..., subjgroup=egg.meta['condition'])."
+                     % ', '.join(repr(c) for c in dict.fromkeys(conditions)))
+    if has_lists:
+        notes.append("meta['listgroup'] gives the within-subject condition of each list of each "
+                     "subject (%s; None for the empty rows of subjects with fewer lists). "
+                     "Analyze them with egg.analyze(..., listgroup=egg.meta['listgroup'])."
+                     % ', '.join(repr(g) for g in dict.fromkeys(x for row in labels for x in row)))
+        if study.get('order'):
+            notes.append("Each subject's lists are in the order in which they were run "
+                         '(session, then trial number).')
+        else:
+            notes.append("Each subject's lists are in the order of the parts listed above, and "
+                         'within a part in the order of the file.')
+    lengths = sorted({t['n_pos'] for t in trials})
+    if len(lengths) > 1:
+        notes.append('List lengths differ between conditions (%s); shorter lists are padded with '
+                     'empty positions, which the analyses leave out.'
+                     % ', '.join(str(n) for n in lengths))
+    common_notes = [n for n in part_notes[0][1] if all(n in pn for _, pn in part_notes[1:])]
+    for label, pn in part_notes:
+        notes += ['[%s] %s' % (label, n) for n in pn if n not in common_notes]
+    notes += common_notes + SHARED_NOTES
+    checks = common.time_checks(trials)
+    if checks['lists_with_times']:
+        notes.append(_times_note(checks))
+
+    meta = _source_meta(name, archive, study['experiment'])
+    meta.update(items=items.pop(), design=study['design'], conversion_notes=notes,
+                time_checks=checks)
+    if study.get('paper_notes'):
+        meta['paper_notes'] = list(study['paper_notes'])
+    if any(c is not None for c in conditions):
+        meta['condition'] = conditions
+    if has_lists:
+        meta['listgroup'] = [row + [None] * (n_lists - len(row)) for row in labels]
+    for k, by_part in extra.items():
+        values = list(by_part.values())
+        meta[k] = values[0] if all(v == values[0] for v in values) else by_part
+    egg = common.build_egg(trials, meta, list_features=list_features,
+                           date_created=snapshot_date(ARCHIVES[archive]['wayback_timestamp']))
+    return egg, trials, repeat_codes.pop()
 
 
 def main(argv=None):

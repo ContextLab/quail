@@ -61,46 +61,63 @@ DATASETS_PY = os.path.join(QUAIL_ROOT, 'quail', 'datasets.py')
 MANIFEST_KEYS = ('file', 'sha256', 'size', 'doi', 'citation', 'description')
 SOURCES_CHECK = 'scripts/penn/check_sources.py'
 
-# What each experiment is (factual; the numbers are computed from the eggs).
+# What each study is (factual; the numbers, conditions and design are taken from the eggs).
 EXPERIMENT = {
-    'HealKaha16-young': 'PEERS, younger adults: free recall of word lists.',
-    'HealKaha16-older': 'PEERS, older adults: free recall of word lists.',
-    'LohnEtal15-ifr': 'PEERS, immediate free recall.',
-    'LohnEtal15-efr': 'PEERS, externalized free recall; rejected responses are kept in the recall '
-                      'sequence and flagged.',
+    'HealKaha16': 'PEERS, younger and older adults: free recall of word lists.',
+    'LohnEtal15': 'PEERS, immediate free recall and externalized free recall; in externalized '
+                  'free recall rejected responses are kept in the recall sequence and flagged.',
     'HealEtal14a': 'PEERS sessions 1-14: free recall of word lists.',
     'HealKaha14': 'PEERS sessions 1-7: free recall of word lists.',
     'MillEtal13': 'Free recall of items delivered in a virtual town.',
-    'PolyEtal11-fr': 'Free recall of uncategorized and categorized lists.',
-    'PolyEtal11-cued': 'Recall by category of categorized lists.',
+    'PolyEtal11': 'Free recall of uncategorized and categorized lists, and recall by category of '
+                  'categorized lists, intermixed in a pseudorandom order within sessions; lists '
+                  'are in the order they were run.',
     'PolyEtal09b': 'Free recall of lists studied with size or animacy encoding tasks; practice '
                    'lists are included and flagged.',
     'PolyEtal09a': 'Free recall with encoding tasks (the source file is undocumented).',
     'KleiEtal05': 'Multi-trial free recall (two conditions) and serial recall, 5 study-test '
                   'attempts per list.',
-    'HowaKaha99-exp1-immediate': 'Experiment 1, immediate free recall.',
-    'HowaKaha99-exp1-delayed': 'Experiment 1, delayed free recall.',
-    'HowaKaha99-exp2': 'Experiment 2, continuous-distractor free recall with 4 distractor conditions.',
-    'KahaEtal02-exp1-young': 'Experiment 1, immediate free recall, young adults.',
-    'KahaEtal02-exp1-older': 'Experiment 1, immediate free recall, older adults.',
-    'KahaEtal02-exp2-young': 'Experiment 2, delayed free recall, young adults.',
-    'KahaEtal02-exp2-older': 'Experiment 2, delayed free recall, older adults.',
+    'HowaKaha99': 'Experiment 1, immediate and delayed free recall; Experiment 2, '
+                  'continuous-distractor free recall with 4 inter-presentation intervals; lists '
+                  'are in the order they were run (session, trial). The paper reports 63 '
+                  'participants in Experiment 1 (p. 927); the archive holds 62, and no reason is '
+                  'given.',
+    'KahaEtal02': 'Experiment 1, immediate free recall, and Experiment 2, delayed free recall, '
+                  'young and older adults. The paper reports a separate sample for each '
+                  'experiment (pp. 534, 536) and does not state whether participants overlap; 13 '
+                  'subject numbers are shared between the young-adult files of the two '
+                  'experiments, which is unresolved.',
     'HowaEtal07a': 'Free recall of lists that contain a twice-presented word.',
-    'ZaroEtal06-exp1': 'Experiment 1: free recall of lists with items repeated across lists.',
-    'ZaroEtal06-exp2-young': 'Experiment 2, young adults: free recall of lists with items repeated '
-                             'across lists.',
-    'ZaroEtal06-exp2-older': 'Experiment 2, older adults: free recall of lists with items repeated '
-                             'across lists.',
-    'ZaroEtal06-exp3': 'Experiment 3: free recall of lists with items repeated across lists.',
-    'GoloEtal08-young': 'Free and serial recall, young adults; practice lists included.',
-    'GoloEtal08-older': 'Free and serial recall, older adults; practice lists included.',
+    'ZaroEtal06': 'Experiments 1-3 (Experiment 2 with young and older adults): free recall of '
+                  'lists with items repeated across lists. The paper reports a separate sample '
+                  'for each experiment (pp. 795, 797, 799) and does not state whether '
+                  'participants overlap.',
+    'GoloEtal08': 'Free and serial recall, young and older adults; practice lists included.',
     'LohnKaha14': 'PEERS sessions 9-16, recall sequences only.',
+    'Murd62a': 'Free recall in the six conditions of Murdock (1962) (list length 10, 15, 20, 30 '
+               'or 40 words, presented at 1 or 2 s per word), recall sequences only, as compiled '
+               'in the archive of Lohnas & Kahana (2014).',
 }
-for _ll, _pr in [(10, 2), (15, 2), (20, 2), (20, 1), (30, 1), (40, 1)]:
-    EXPERIMENT['Murd62a-ll%dpr%d' % (_ll, _pr)] = (
-        'Free recall, list length %d, presentation-rate label %d (source label Murd62LL_%d_PR_%d), '
-        'recall sequences only, as compiled in the archive of Lohnas & Kahana (2014).'
-        % (_ll, _pr, _ll, _pr))
+
+DESIGN = {'between': 'between subjects', 'within': 'within subject',
+          'mixed': 'between and within subjects'}
+
+
+def conditions_phrase(meta):
+    """Conditions and design of an egg of several conditions ('' for one condition)."""
+    parts = []
+    if meta.get('condition') is not None:
+        labels = list(dict.fromkeys(meta['condition']))
+        counts = [meta['condition'].count(c) for c in labels]
+        parts.append("between-subject conditions (meta['condition']): %s"
+                     % ', '.join('%s (%d subjects)' % (c, n) for c, n in zip(labels, counts)))
+    if meta.get('listgroup') is not None:
+        labels = list(dict.fromkeys(x for row in meta['listgroup'] for x in row if x is not None))
+        parts.append("within-subject conditions (meta['listgroup']): %s" % ', '.join(labels))
+    if not parts:
+        return ''
+    return 'Design: %s; %s. ' % (DESIGN[meta['design']], '; '.join(parts))
+
 
 # Eggs of quail/data to host as well (none: by the maintainer's decision the Penn
 # conversions replace quail's former 'cmr' and 'murd62' examples).
@@ -142,8 +159,17 @@ def egg_numbers(egg):
         n_lists.append(int(sum(any(isinstance(c, dict) and c.get('item') is not None
                                    and c.get('item') == c.get('item') for c in row)
                                for row in pres.values)))
-    return dict(n_subjects=int(egg.n_subjects), n_lists=n_lists, list_length=int(egg.list_length),
+    lengths = (egg.meta or {}).get('list_length')
+    if not isinstance(lengths, list):
+        lengths = int(egg.list_length)
+    return dict(n_subjects=int(egg.n_subjects), n_lists=n_lists, list_length=lengths,
                 recall_times=egg.get_rec_onsets() is not None)
+
+
+def length_phrase(list_length):
+    if isinstance(list_length, list):
+        return 'list lengths %s' % ', '.join(str(n) for n in list_length)
+    return 'list length %s' % list_length
 
 
 def citation(sources, key):
@@ -215,14 +241,20 @@ def build(penn, sources_path, out, only=None, quail_eggs=(), commit=None,
         key = name.split('-')[0]
         apa, doi = citation(sources, key)
         nums = egg_numbers(egg)
-        desc = '%s %d subjects, %s, list length %d; items stored as %s; recall times: %s.' % (
-            EXPERIMENT[name], nums['n_subjects'], lists_phrase(nums['n_lists']),
-            nums['list_length'], meta['items'], 'yes' if nums['recall_times'] else 'no')
+        desc = '%s %s%d subjects, %s, %s; items stored as %s; recall times: %s.' % (
+            EXPERIMENT[name], conditions_phrase(meta), nums['n_subjects'],
+            lists_phrase(nums['n_lists']), length_phrase(nums['list_length']), meta['items'],
+            'yes' if nums['recall_times'] else 'no')
+        conditions = (list(dict.fromkeys(meta['condition']))
+                      if meta.get('condition') is not None else None)
+        groups = (list(dict.fromkeys(x for row in meta['listgroup'] for x in row if x is not None))
+                  if meta.get('listgroup') is not None else None)
         entries[name] = dict(
             citation_key=key, doi=doi, citation=apa, description=desc,
             n_subjects=nums['n_subjects'], n_lists=sum(nums['n_lists']),
             list_length=nums['list_length'], items=meta['items'],
-            recall_times=nums['recall_times'],
+            recall_times=nums['recall_times'], design=meta.get('design', 'one condition'),
+            conditions=conditions, list_groups=groups,
             source=dict(kind='Penn Computational Memory Lab data archive',
                         archive=meta['archive'], experiment=meta['experiment'],
                         url=meta['source_url'], wayback_timestamp=meta['wayback_timestamp'],
@@ -243,9 +275,9 @@ def build(penn, sources_path, out, only=None, quail_eggs=(), commit=None,
         egg = quail.load_egg(src_path)
         apa, doi = citation(sources, key)
         nums = egg_numbers(egg)
-        desc = '%s %d subjects, %s, list length %s; recall times: %s.' % (
+        desc = '%s %d subjects, %s, %s; recall times: %s.' % (
             text, nums['n_subjects'], lists_phrase(nums['n_lists']),
-            ll_text or nums['list_length'],
+            ll_text or length_phrase(nums['list_length']),
             'yes' if nums['recall_times'] else 'no')
         entries[new] = dict(
             citation_key=key, doi=doi, citation=apa, description=desc,
@@ -335,9 +367,9 @@ def set_revision(commit, path=DATASETS_PY):
 def index_md(index):
     lines = ['# Index of datasets', '',
              'One entry per file. `index.json` holds the same information in machine-readable form. '
-             'Dataset names are citation keys of the [Context Lab bibliography](https://github.com/ContextLab/CDL-bibliography) (cdl.bib), plus a '
-             'short label when one paper has several datasets; citations were checked against '
-             'Crossref.', '']
+             'There is one dataset per study, named by the citation key of the paper in the '
+             '[Context Lab bibliography](https://github.com/ContextLab/CDL-bibliography) (cdl.bib); '
+             'citations were checked against Crossref.', '']
     lines += build_md(index, level=2)
     for name, e in index['datasets'].items():
         src = e['source']
@@ -418,8 +450,11 @@ Python package [quail]({quail})). This repository holds {n} datasets ({mb:.0f} M
 - [`index.md`](https://huggingface.co/datasets/contextlab/data/blob/main/index.md), `index.json`: for every dataset, the file, its size and sha256, the DOI, the full
   citation, a short description of the data and where they come from.
 
-Dataset names are citation keys of the [Context Lab bibliography](https://github.com/ContextLab/CDL-bibliography) (cdl.bib), with a short
-lower-case label when one paper has several datasets (e.g. `HowaKaha99-exp1-immediate`).
+There is one dataset per study, named by the citation key of the paper in the [Context Lab
+bibliography](https://github.com/ContextLab/CDL-bibliography) (cdl.bib), e.g. `Murd62a`. A study
+with several conditions is one egg: `egg.meta['condition']` gives the condition of each subject
+(between-subject conditions) and `egg.meta['listgroup']` the condition of each list of each
+subject (within-subject conditions); `index.md` lists them for each dataset.
 
 ## Loading
 
@@ -427,6 +462,10 @@ lower-case label when one paper has several datasets (e.g. `HowaKaha99-exp1-imme
 import quail
 quail.datasets.list_datasets()
 egg = quail.datasets.load_dataset('PolyEtal09b')
+
+# a study with several conditions: one curve per condition
+egg = quail.datasets.load_dataset('Murd62a')
+spc = egg.analyze('spc', subjgroup=egg.meta['condition'], listgroup=['average'] * egg.n_lists)
 ```
 
 `load_dataset` downloads the file once, checks its sha256 against the list of checksums that

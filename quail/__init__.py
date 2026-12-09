@@ -1,4 +1,4 @@
-from importlib.metadata import version
+from importlib.metadata import version as _version
 
 from .load import load, load_example_data, load_egg, loadEL, load_transcript
 from .egg import Egg, FriedEgg
@@ -12,4 +12,4 @@ from ._lazy import set_autoinstall
 from . import datasets
 
 
-__version__ = version('quail')
+__version__ = _version('quail')

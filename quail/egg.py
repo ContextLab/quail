@@ -22,7 +22,7 @@ from .helpers import (list2pd, default_dist_funcs, crack_egg, fill_missing,
 #
 # Version 1 (development versions of quail 0.3.0, never released) saved the
 # DataFrame itself under 'data' and had no 'format_version'.  Such files still
-# load wherever pandas can unpickle them (see quail.load.load_fegg).
+# load wherever pandas can unpickle them (see quail.load).
 FEGG_FORMAT_VERSION = 2
 
 # numpy kinds of the columns and index levels that are saved as numpy arrays:
@@ -148,7 +148,7 @@ class Egg(object):
     Data object for the quail package
 
     An Egg data object contains the data you need to analyze free recall experiments.
-    This can be a single subject's data, or a group of subjects.  An Egg is comprised of
+    This can be a single subject's data, or a group of subjects.  An Egg is composed of
     a number of fields: the pres field contains the words/stimuli presented to the subject.
     The rec field contains the words/stimuli recalled by the subject. The feature field
     is optional, but may contain a dictionary of features for each stimulus.  This

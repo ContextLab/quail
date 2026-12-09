@@ -260,6 +260,10 @@ def _howard_names(pool):
     return pres_name, resp_name
 
 
+# (subject, trial) of Exp. 1 left out of both files (see _howard_exp1)
+EXP1_EXCLUDED = {(109, 18)}
+
+
 def _howard_exp1(raw, fname, label):
     pool = _howard_pool(raw)
     blocks, n_joined = parse_blocks(read(os.path.join(raw, 'HowaKaha99', 'HowaKaha99', fname)))
@@ -268,12 +272,27 @@ def _howard_exp1(raw, fname, label):
     trials = five_line_trials(
         blocks, style='lag_only', pres_name=pres_name, resp_name=resp_name,
         info=lambda h: (h[0], dict(session=h[1], trial=h[2], condition=label)), counters=c)
+    # subject 109, trial 18 is in both Immed.dat and Delay.dat with the same list and the
+    # same responses, so its condition is unknown: both copies are left out
+    n_before = len(trials)
+    trials = [t for t in trials if (t['subject'], t['info']['trial']) not in EXP1_EXCLUDED]
+    n_excluded = n_before - len(trials)
+    if n_excluded != 1:
+        raise ValueError('%s: expected to leave out 1 trial (subject 109, trial 18), found %d'
+                         % (fname, n_excluded))
+    # the lists of a subject in the order in which they were run
+    first = {}
+    for i, t in enumerate(trials):
+        first.setdefault(t['subject'], i)
+    trials.sort(key=lambda t: (first[t['subject']], t['info']['session'], t['info']['trial']))
     notes = ['Experiment 1, %s free recall (%s). The same 62 subjects are in Immed.dat and '
-             'Delay.dat; the two conditions are separate eggs (howard1999_exp1_immediate, '
-             'howard1999_exp1_delayed) with the lists in file order. meta["lists"][..]["trial"] is '
-             'the third header field; it is not in increasing order in the file and is not unique '
-             'within every subject across the two files, so the lists were not re-ordered or merged.'
+             'Delay.dat. meta["lists"][..]["trial"] is the third header field (trial number in the '
+             'session); it is not in increasing order in the file, so the lists are ordered by it. '
+             'Practice trials 1-2 are absent from the archive (trial numbers start at 3).'
              % (label, fname),
+             'Subject 109, trial 18 was left out: it appears in both Immed.dat and Delay.dat with '
+             'the identical list and responses, so its condition is unknown (both copies left out; '
+             'no other trial was dropped).',
              'README gives the header as "Subject trial cumulative_trial" for Experiment 1; the files '
              'have 4 fields: subject, 1, trial, condition (0 in Immed.dat, 1 in Delay.dat).',
              'README: "A serial position of -n (Experiment 1) means that the response was presented n '
@@ -615,8 +634,7 @@ def _zaromb(raw, fname, what):
              '(the unit is not stated); seconds here.',
              '%d list(s) have no recall at all (empty lines 4-7 in the file).' % n_empty,
              'Subject numbers start at 0 in exp1 and exp2 and at 1 in exp3; the young and older '
-             'groups of Experiment 2 are separate files with overlapping subject numbers and are '
-             'separate eggs.']
+             'groups of Experiment 2 are separate files with overlapping subject numbers.']
     return dict(trials=trials, list_features=['session'], notes=notes, items='codes')
 
 

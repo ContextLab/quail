@@ -21,3 +21,16 @@ div.nboutput.container div.output_area.rendered_html tbody tr:hover,
 .jp-RenderedHTMLCommon tbody tr:hover {
     background: var(--color-background-hover);
 }
+
+/* Tables of the Datasets page: wrap the long citations and descriptions */
+table.datasets-table {
+    width: 100%;
+    table-layout: fixed;
+    font-size: 0.85em;
+}
+table.datasets-table td,
+table.datasets-table th {
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}

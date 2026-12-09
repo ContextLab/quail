@@ -567,7 +567,7 @@ def stack_eggs(eggs, meta='concatenate'):
     Returns
     ----------
     new_egg : Egg data object
-        A mega egg comprised of the input eggs stacked together
+        A mega egg composed of the input eggs stacked together
 
     Notes
     ----------

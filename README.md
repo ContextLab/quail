@@ -25,13 +25,7 @@ The toolbox name is inspired by Douglas Quail, the main character from the Phili
 
 <h2>Try it!</h2>
 
-Check out our [repo](https://github.com/ContextLab/quail-example-notebooks) of Jupyter notebooks.
-
-<!-- Click the badge to launch a binder instance with example uses:
-
-[![Binder](http://mybinder.org/badge.svg)](http://mybinder.org:/repo/contextlab/quail-example-notebooks)
-
-or -->
+Work through the [tutorials](https://cdl-quail.readthedocs.io/en/latest/tutorial.html): they are Jupyter notebooks, and each can be opened in Google Colab with the badge at its top.
 
 <h2>Installation</h2>
 
@@ -89,9 +83,8 @@ pip install -e .
 + pandas>=2.2.2
 + joblib>=1.3.0
 + snoozy>=0.1.0
-+ pytest (for development)
 
-These are installed by `pip install quail` and by `pip install -e .`.
+These are installed by `pip install quail` and by `pip install -e .`. The tests need the `test` extra (`pip install -e ".[test]"`).
 
 <h2>Documentation</h2>
 
@@ -161,7 +154,7 @@ See the [tutorials](https://cdl-quail.readthedocs.io/en/latest/tutorial.html) an
 
 <h2>Create an egg!</h2>
 
-Eggs are the fundamental data structure in `quail`.  They are comprised of lists of presented words, lists of recalled words, and a few other optional components.
+Eggs are the fundamental data structure in `quail`.  They are composed of lists of presented words, lists of recalled words, and a few other optional components.
 
 ```python
 import quail

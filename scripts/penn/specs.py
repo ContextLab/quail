@@ -1,17 +1,29 @@
-"""One entry per egg, named <cdl.bib citation key>[-<label>] (the key of the
-paper the data come from in the Context Lab bibliography, cdl.bib, plus a short
-lower-case label when one paper has several datasets).
+"""What is converted: one egg per study, named by the cdl.bib citation key of the
+paper the data come from (the Context Lab bibliography).
 
-One entry per egg: which archive and experiment it comes from and the
-function that reads it.  Also the experiments that are deliberately not
-converted, with the reason."""
+PARTS: one entry per data file (or struct) of the archive that is read on its own:
+which archive and experiment it comes from and the function that reads it.  A study
+whose data are in one part is converted from that part alone (the egg has the
+part's name).
+
+STUDIES: the studies whose data are in several parts (conditions, groups,
+experiments).  Their parts are combined into one egg: parts that hold different
+people (between-subject conditions) add subjects; parts that hold the same people
+(within-subject conditions) add lists to those subjects.  Every part gets a
+condition label (meta['condition'], one per subject: the between-subject factors)
+and, where the study has within-subject conditions, a list-group label
+(meta['listgroup'], one per list of every subject).  'design' says which, and how
+the archive shows it.
+
+EGGS: name -> (archive, experiment) of every egg.  SKIPPED: the experiments that are
+deliberately not converted, with the reason."""
 import matstruct
 import positions
 import slfiles
 import textblock
 
-# name -> (archive, experiment, family, loader, repeat codes of the raw data)
-EGGS = {
+# part name -> (archive, experiment, family, loader)
+PARTS = {
     'HealKaha16-young': ('HealKaha15', 'PEERS younger adults (PEERS_younger_adults.mat)',
                          'matstruct', matstruct.healkaha15_young),
     'HealKaha16-older': ('HealKaha15', 'PEERS older adults (PEERS_older_adults.mat)',
@@ -67,11 +79,157 @@ EGGS = {
 }
 for _label in positions.MURDOCK_LABELS:
     _ll, _pr = _label.split('_')[1], _label.split('_')[3]
-    EGGS['Murd62a-ll%spr%s' % (_ll, _pr)] = (
+    PARTS['Murd62a-ll%spr%s' % (_ll, _pr)] = (
         'LohnKaha14b', 'Murdock (1962), list length %s, presentation-rate label %s (data_for_crp, %s)'
         % (_ll, _pr, _label), 'matstruct', positions.murdock_loader(_label))
 
 REPEAT_CODES = {'matstruct': matstruct.REPEAT_CODES, 'textblock': (), 'slfiles': ()}
+
+
+def _ipi_label(info):
+    return 'ipi%ds' % info['ipi_s']
+
+
+def _polyn_label(info):
+    return {'uncategorized list, free recall': 'fr-uncategorized',
+            'categorized list, free recall': 'fr-categorized',
+            'categorized list, recall by category': 'cued'}[info['rec_task']]
+
+
+def _session_trial(trial):
+    return (int(trial['info']['session']), int(trial['info']['trial']))
+
+
+# study name -> experiment, design, how the archive shows the design, and the parts:
+# (part name, condition label or None when the study has no between-subject
+# conditions, list-group label or function(list info) -> label, or None when the study
+# has no within-subject conditions).  'order': key of a stable
+# sort of each subject's lists (None: the order of the parts, then of the files).
+STUDIES = {
+    'Murd62a': dict(
+        experiment='Murdock (1962), the six conditions (list length and presentation rate), '
+                   'recall sequences only (data_for_crp of compound_cueing_data.mat)',
+        design='between',
+        evidence='Each condition label of the struct data_for_crp has its own subject numbers '
+                 '(1001-1015, 2001-2015, 3001-3015, 4001-4015, 5001-5015 and 6001-6015); no '
+                 'subject number occurs in two conditions.',
+        parts=[('Murd62a-ll10pr2', 'll10-2s', None), ('Murd62a-ll15pr2', 'll15-2s', None),
+               ('Murd62a-ll20pr2', 'll20-2s', None), ('Murd62a-ll20pr1', 'll20-1s', None),
+               ('Murd62a-ll30pr1', 'll30-1s', None), ('Murd62a-ll40pr1', 'll40-1s', None)]),
+    'KahaEtal02': dict(
+        experiment='Exp. 1 (immediate free recall) and Exp. 2 (delayed free recall), young and '
+                   'older adults',
+        design='between',
+        evidence='The archive has one file per experiment and age group (KahaWingJEP.exp1yng, '
+                 'exp1old, exp2yng, exp2old .dat); the README describes the two experiments '
+                 'separately. The older-adult files share no subject number with any other file. '
+                 'The young-adult files of Exp. 1 (subjects 15-46) and Exp. 2 (1-27) share 13 '
+                 'numbers, but nothing in the archive says that a number names the same person '
+                 'in the two experiments, so they are treated as different people.',
+        paper_notes=[
+            'Kahana et al. (2002) report the participants of each experiment separately (Exp. 1, '
+            'p. 534: 31 younger, 13 men and 18 women, and 28 older adults; Exp. 2, p. 536: 25 '
+            'younger, 5 men and 20 women, and 25 older adults) and do not state whether any person '
+            'took part in both experiments. The young-adult files of Exp. 1 and Exp. 2 share 13 '
+            'subject numbers; whether they name the same people is unresolved.'],
+        parts=[('KahaEtal02-exp1-young', 'exp1-young', None),
+               ('KahaEtal02-exp1-older', 'exp1-older', None),
+               ('KahaEtal02-exp2-young', 'exp2-young', None),
+               ('KahaEtal02-exp2-older', 'exp2-older', None)]),
+    'ZaroEtal06': dict(
+        experiment='Experiments 1-3 (Exp. 2 with young and older adults): free recall of lists '
+                   'with items repeated across lists',
+        design='between',
+        evidence='The archive has one file per experiment and group (exp1.dat, exp2_young.dat, '
+                 'exp2_older.dat, exp3.dat), and the subject numbers restart in each file (0-99, '
+                 '0-62, 0-41, 1-28), so they are positions in a file, not identifiers of people. '
+                 'Whether a person took part in more than one experiment cannot be established '
+                 'from the archive; the four groups are treated as different people.',
+        paper_notes=[
+            'Zaromb et al. (2006) report a separate sample for each experiment (Exp. 1, p. 795: 100 '
+            'undergraduates; Exp. 2, p. 797: 63 students and 42 older adults; Exp. 3, p. 799: 28 '
+            'undergraduates) and do not state whether any person took part in more than one '
+            'experiment.'],
+        parts=[('ZaroEtal06-exp1', 'exp1', None), ('ZaroEtal06-exp2-young', 'exp2-young', None),
+               ('ZaroEtal06-exp2-older', 'exp2-older', None), ('ZaroEtal06-exp3', 'exp3', None)]),
+    'HowaKaha99': dict(
+        experiment='Exp. 1 (immediate and delayed free recall) and Exp. 2 (continuous-distractor '
+                   'free recall with 4 inter-presentation intervals)',
+        design='mixed',
+        evidence='Exp. 1: the same 62 subject numbers are in Immed.dat and Delay.dat, all in '
+                 'session 1, and the trial numbers of the two files interleave within a subject '
+                 '(e.g. subject 100: delayed trials 3-6, immediate 7, delayed 8-9, ...), so '
+                 'immediate and delayed recall are within subject. Exp. 2: the four interval files '
+                 'Ltr0-3.dat hold the same 16 subjects, whose session and trial numbers interleave '
+                 '(README: the IPI conditions of one experiment), so the intervals are within '
+                 'subject. Exp. 1 and Exp. 2 are different experiments of the README; two subject '
+                 'numbers occur in both, which the archive does not explain, and the two '
+                 'experiments are treated as different people.',
+        paper_notes=[
+            'Howard & Kahana (1999), Exp. 1 (p. 927): "Sixty-three Brandeis undergraduates '
+            'participated"; the archive holds 62 subjects, and neither the paper nor the archive '
+            'gives a reason for the difference.',
+            'Exp. 1 (p. 928): "Participants were given 25 lists, with conditions randomized within '
+            'participant after the first two practice trials." The archive has trial numbers 3-25 '
+            'only (no subject has trial 1 or 2), so the two practice trials are not in the data. '
+            "Each subject's lists are ordered by trial number, so immediate and delayed lists "
+            'interleave as they were run.',
+            'Subject 109 of Exp. 1 has trial 18 in both Immed.dat and Delay.dat, with the same '
+            'presented list and the same responses; the archive does not say which condition it '
+            'belongs to, so both copies are left out (no other trial is dropped).',
+            'Exp. 2 (p. 930): 16 participants in 10 sessions, "15 trials in a 1-hr session"; '
+            'data of the trial session were excluded by the authors. Lists are ordered by session, '
+            'then trial number.'],
+        parts=[('HowaKaha99-exp1-immediate', 'exp1', 'immediate'),
+               ('HowaKaha99-exp1-delayed', 'exp1', 'delayed'),
+               ('HowaKaha99-exp2', 'exp2', _ipi_label)],
+        order=_session_trial),
+    'GoloEtal08': dict(
+        experiment='free and serial recall, young and older adults; practice lists included',
+        design='between',
+        evidence='The archive has a folder per age group (young/, older/) with one file per '
+                 'subject (sub<number>.sl); the subject numbers of the two folders do not overlap.',
+        parts=[('GoloEtal08-young', 'young', None), ('GoloEtal08-older', 'older', None)]),
+    'HealKaha16': dict(
+        experiment='PEERS, younger and older adults: free recall of word lists',
+        design='between',
+        evidence='The archive has one file per age group (PEERS_younger_adults.mat, '
+                 'PEERS_older_adults.mat) and a subject list for each; the PEERS subject numbers '
+                 'of the two groups do not overlap.',
+        parts=[('HealKaha16-young', 'young', None), ('HealKaha16-older', 'older', None)]),
+    'LohnEtal15': dict(
+        experiment='PEERS, immediate free recall and externalized free recall (L13_data.mat)',
+        design='between',
+        evidence='The two tasks are separate structs of L13_data.mat (data_ifr, data_efr); their '
+                 'PEERS subject numbers do not overlap (51 subjects 210-291 and 92 subjects '
+                 '63-209).',
+        parts=[('LohnEtal15-ifr', 'ifr', None), ('LohnEtal15-efr', 'efr', None)]),
+    'PolyEtal11': dict(
+        experiment='categorized and uncategorized lists: free recall and recall by category',
+        design='within',
+        evidence='All lists are rows of one struct whose subject field is "a unique subject '
+                 'identifier" (README); each of the 23 subjects has free-recall lists (rec_task 1 '
+                 'and 2) and recall-by-category lists (rec_task 3), interleaved in the same '
+                 'sessions.',
+        paper_notes=[
+            'Polyn et al. (2011, p. 767): sessions 2 and 3 had "four trials of uncategorized free '
+            'recall, five trials of categorized free recall, and five trials of '
+            'recall-by-category", intermixed in a pseudorandom order. The list-group labels follow '
+            "the archive's rec_task: 1 = 'fr-uncategorized', 2 = 'fr-categorized', 3 = 'cued'."],
+        parts=[('PolyEtal11-fr', None, _polyn_label), ('PolyEtal11-cued', None, _polyn_label)],
+        order=_session_trial),
+}
+
+_IN_STUDY = {part: study for study, s in STUDIES.items() for part, _, _ in s['parts']}
+
+# egg name -> (archive, experiment), in the order of PARTS
+EGGS = {}
+for _name, _part in PARTS.items():
+    _study = _IN_STUDY.get(_name)
+    if _study is None:
+        EGGS[_name] = _part[:2]
+    elif _study not in EGGS:
+        EGGS[_study] = (_part[0], STUDIES[_study]['experiment'])
 
 # (archive, experiment, reason)
 SKIPPED = [

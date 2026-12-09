@@ -188,8 +188,10 @@ def test_legacy_readers_in_api_reference():
     with open(os.path.join(DOCS, 'api.rst'), encoding='utf-8') as f:
         api = f.read()
     for name in ['is_legacy_egg', 'load_legacy_egg', 'load_legacy_fegg',
-                 'read_legacy_file', 'load_fegg']:
+                 'read_legacy_file']:
         assert name in api
+    # fried eggs are read with quail.load; load_fegg is internal
+    assert 'load_fegg' not in api and not hasattr(quail, 'load_fegg')
 
 
 def test_sphinx_build(tmp_path):

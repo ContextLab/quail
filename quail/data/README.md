@@ -25,9 +25,9 @@ egg = quail.datasets.load_dataset('PolyEtal09b')   # Polyn, Norman & Kahana (200
 | Former name | Hosted datasets |
 |-|-|
 | `cmr` | `PolyEtal09b` (features `task`, `task_rt`, `listtype`, `itemno`, `session`, `temporal`; with intrusions, repeated recalls and recall times) |
-| `murd62` | one dataset per condition: `Murd62a-ll10pr2`, `Murd62a-ll15pr2`, `Murd62a-ll20pr1`, `Murd62a-ll20pr2`, `Murd62a-ll30pr1`, `Murd62a-ll40pr1` (list length 10 to 40, presentation rate 1 or 2 s per item) |
+| `murd62` | `Murd62a`: the six conditions in one egg (list length 10 to 40, presentation rate 1 or 2 s per item); `egg.meta['condition']` gives the condition of each subject |
 
-`quail.datasets.dataset_info(name)` gives the citation and a description of each dataset, and `egg.meta` describes the conversion from the source archive.
+There is one hosted dataset per study. `quail.datasets.dataset_info(name)` gives the citation and a description of each dataset (its conditions and whether they varied between or within subjects), and `egg.meta` describes the conversion from the source archive. The [Datasets page](https://cdl-quail.readthedocs.io/en/latest/datasets.html) of the documentation lists them all.
 
 ### Manning et al. (2023) - Feature and order manipulations in free recall (FRFR)
 

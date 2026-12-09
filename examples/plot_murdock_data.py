@@ -9,17 +9,18 @@ which established the serial position effect as a fundamental phenomenon in memo
 research. The dataset contains 90 subjects (15 per condition) across 6 experimental
 conditions varying in list length (10, 15, 20, 30, or 40 items) and presentation
 rate (1 or 2 sec/item). Each subject completed 80 lists (one subject 79). The
-six conditions are hosted as six datasets in the Hugging Face repository
+data are hosted as the dataset 'Murd62a' in the Hugging Face repository
 contextlab/data and downloaded (once, then cached) with
-quail.datasets.load_dataset; they are stacked into one egg here.
+quail.datasets.load_dataset. The six conditions are in one egg; egg.meta['condition']
+gives the condition of each subject.
 
-Conditions:
-- LL10-2s: 10 items, 2 sec/item (15 subjects, 80 lists each)
-- LL15-2s: 15 items, 2 sec/item (15 subjects, 80 lists each)
-- LL20-1s: 20 items, 1 sec/item (15 subjects, 80 lists each)
-- LL20-2s: 20 items, 2 sec/item (15 subjects, 80 lists each)
-- LL30-1s: 30 items, 1 sec/item (15 subjects, 80 lists each)
-- LL40-1s: 40 items, 1 sec/item (15 subjects, 80 lists each)
+Conditions (labels of egg.meta['condition']; 15 subjects, 80 lists each):
+- ll10-2s: 10 items, 2 sec/item
+- ll15-2s: 15 items, 2 sec/item
+- ll20-2s: 20 items, 2 sec/item
+- ll20-1s: 20 items, 1 sec/item
+- ll30-1s: 30 items, 1 sec/item
+- ll40-1s: 40 items, 1 sec/item
 
 We'll analyze recall performance using:
 1. Probability of First Recall (PFR) - probability of recalling each position first
@@ -39,16 +40,10 @@ import quail
 import matplotlib.pyplot as plt
 
 
-# Download (the first time) and load the six conditions
-conditions = {'LL10-2s': 'Murd62a-ll10pr2', 'LL15-2s': 'Murd62a-ll15pr2',
-              'LL20-1s': 'Murd62a-ll20pr1', 'LL20-2s': 'Murd62a-ll20pr2',
-              'LL30-1s': 'Murd62a-ll30pr1', 'LL40-1s': 'Murd62a-ll40pr1'}
-eggs = {condition: quail.datasets.load_dataset(name) for condition, name in conditions.items()}
-
-# Stack them into one egg (shorter lists are padded with empty positions), and
-# build subjgroup: the condition of each subject
-egg = quail.stack_eggs(list(eggs.values()))
-subjgroup = [condition for condition, e in eggs.items() for _ in range(e.n_subjects)]
+# Download (the first time) and load the data; shorter lists are padded with
+# empty positions. subjgroup: the condition of each subject
+egg = quail.datasets.load_dataset('Murd62a')
+subjgroup = egg.meta['condition']
 
 print(f"Loaded Murdock 1962 data: {egg.n_subjects} subjects, {egg.n_lists} lists per subject")
 
