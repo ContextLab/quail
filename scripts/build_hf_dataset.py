@@ -195,6 +195,9 @@ def build(penn, sources_path, out, only=None, quail_eggs=(), commit=None,
         if conv['quail_commit'] != commit:
             problems.append('eggs converted at quail commit %s, not %s'
                             % (conv['quail_commit'], commit))
+    outside = provenance.quail_outside_tree()
+    if outside:
+        problems.append(outside)
     if problems and not allow_dirty and not caller_commit:
         raise provenance.DirtyTreeError('build_hf_dataset.py: the build would not be '
                                         'reproducible:\n  %s' % '\n  '.join(problems))
@@ -274,7 +277,7 @@ def build(penn, sources_path, out, only=None, quail_eggs=(), commit=None,
     commands = [
         'git clone %s.git quail && cd quail && git checkout %s' % (QUAIL_URL, commit),
         'python -m pip install -e . %s' % ' '.join(
-            '%s==%s' % (p, v) for p, v in (conv or {}).get('environment', provenance.environment())
+            '%s==%s' % (p, v) for p, v in (conv or {}).get('environment', provenance.environment(require_tree=False))
             ['packages'].items() if p != 'quail'),
         'python scripts/penn/fetch_archives.py --archives <archives> --raw <raw>',
         'python scripts/penn/convert_all.py --raw <raw> --out <eggs>%s' % only_args,
@@ -286,7 +289,7 @@ def build(penn, sources_path, out, only=None, quail_eggs=(), commit=None,
         instructions='%s/blob/%s/scripts/penn/REPRODUCE.md' % (QUAIL_URL, commit),
         commands=commands,
         conversion_environment=conv['environment'] if conv else None,
-        build_environment=provenance.environment(),
+        build_environment=provenance.environment(require_tree=False),
         sources=dict(file=sources_rel or os.path.basename(sources_path),
                      sha256=sha256(sources_path), checked_with=SOURCES_CHECK),
         archives=dict(sorted(used.items())),

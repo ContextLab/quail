@@ -70,15 +70,25 @@ def require_clean(allow_dirty, what):
     return state
 
 
-def environment():
-    """Python version and versions of the packages that write the eggs.  The quail that
-    is imported must be the one of this tree (the code of the recorded commit)."""
-    from importlib.metadata import version
+def quail_outside_tree():
+    """None if the quail that is imported is the one of this tree (the code of the
+    recorded commit), else a description of where it comes from."""
     import quail
     here = os.path.realpath(os.path.join(QUAIL_ROOT, 'quail'))
-    if os.path.realpath(os.path.dirname(quail.__file__)) != here:
-        raise RuntimeError('quail is imported from %s, not from this tree (%s)'
-                           % (os.path.dirname(quail.__file__), here))
+    there = os.path.realpath(os.path.dirname(quail.__file__))
+    if there != here:
+        return 'quail is imported from %s, not from this tree (%s)' % (there, here)
+    return None
+
+
+def environment(require_tree=True):
+    """Python version and versions of the packages that write the eggs.  With
+    require_tree (the default), the quail that is imported must be the one of this tree;
+    otherwise the caller checks quail_outside_tree() itself."""
+    from importlib.metadata import version
+    outside = quail_outside_tree()
+    if outside and require_tree:
+        raise RuntimeError(outside)
     env = dict(python=platform.python_version(), implementation=platform.python_implementation())
     env['packages'] = {p: version(p) for p in PACKAGES}
     return env
