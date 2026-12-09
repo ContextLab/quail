@@ -105,7 +105,7 @@ def test_fingerprint_plot_labels_the_feature_temporal(egg):
 
 @pytest.mark.parametrize('name, in_file', [
     ('automatic', set()), ('manual', set()), ('naturalistic', {'temporal'}),
-    ('cmr', {'Temporal'}), ('murd62', {'Temporal'}), ('frfr', {'Temporal'})])
+    ('cmr', {'Temporal'}), ('murd62', {'Temporal'}), ('frfr', {'temporal'})])
 def test_bundled_data_is_converted_on_load(name, in_file, no_warnings):
     # what the file holds (the data files were not rewritten)
     saved = joblib.load(os.path.join(BUNDLED, name + '.egg'))
@@ -126,14 +126,14 @@ def test_bundled_data_is_converted_on_load(name, in_file, no_warnings):
 
 def test_bundled_naturalistic_recalls_get_the_serial_position():
     """
-    The file of the naturalistic data gives recalled events a 'temporal'
-    value that is their position in the recall sequence.  When the data are
-    loaded, 'temporal' of a recalled event is the serial position of the
-    presented event it is, as for any egg.
+    The file of the naturalistic data gives each recalled event the 'temporal'
+    value of the presented (video) event it matches, which is also its
+    'item'.  When the data are loaded, 'temporal' of a recalled event is the
+    serial position of the presented event it is, as for any egg.
     """
     saved = joblib.load(os.path.join(BUNDLED, 'naturalistic.egg'))
     first = [c for c in saved['rec'][0][0] if 'temporal' in c]
-    assert [c['temporal'] for c in first] == list(range(len(first)))
+    assert [c['temporal'] for c in first] == [c['item'] for c in first]
     assert [c['item'] for c in first] != list(range(len(first)))
 
     egg = quail.load_example_data('naturalistic')

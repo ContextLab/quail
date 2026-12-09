@@ -20,13 +20,6 @@ HAS_SQLALCHEMY = importlib.util.find_spec('sqlalchemy') is not None
 # datasets bundled with quail (see load_example_data)
 EXAMPLE_DATASETS = ['automatic', 'manual', 'naturalistic', 'cmr', 'murd62', 'frfr']
 
-# bundled datasets whose file gives recalled items a 'temporal' value that is
-# their position in the recall sequence (the file was written by quail 0.2.x)
-# and not the serial position of the presented item they are: when these are
-# loaded, 'temporal' of the recalled items is worked out from the presented
-# items, as for an egg made from items without 'temporal'
-_STALE_REC_TEMPORAL = ('naturalistic',)
-
 # first bytes of an HDF5 file, the format of eggs saved by quail 0.2.x
 _HDF5_SIGNATURE = b'\x89HDF\r\n\x1a\n'
 
@@ -136,14 +129,9 @@ def _pandas_mismatch_message(filepath, kind, error):
             "that quail supports. (The error was " + type(error).__name__ +
             ": " + " ".join(text.split())[:300] + ")")
 
-def _read_egg(filepath, derive_rec_temporal=False):
+def _read_egg(filepath):
     """
     Reads an Egg from a file written by Egg.save (or an Egg pickled whole)
-
-    derive_rec_temporal : the 'temporal' values that the recalled items have
-    in the file are not used: every recalled item gets the serial position of
-    the presented item it is, as when an egg is made from items without
-    'temporal' (see _STALE_REC_TEMPORAL)
     """
     filepath, saved = _read_saved(filepath, '.egg', 'egg')
     if isinstance(saved, Egg):
@@ -168,12 +156,6 @@ def _read_egg(filepath, derive_rec_temporal=False):
             if isinstance(saved['pres'], list) and isinstance(saved['rec'], list):
                 saved['dist_funcs'] = convert_old_temporal(
                     saved['pres'], saved['rec'], saved.get('dist_funcs'))
-                if derive_rec_temporal:
-                    for sub in saved['rec']:
-                        for lst in sub:
-                            for cell in lst:
-                                if isinstance(cell, dict):
-                                    cell.pop('temporal', None)
             return Egg(**saved)
         except TypeError as e:
             raise ValueError(repr(filepath) + " is not a quail egg: " + str(e)) from e
@@ -312,9 +294,13 @@ def load_egg(filepath, update=True):
 
     if update:
         meta = getattr(egg, 'meta', None)
+        date_created = getattr(egg, 'date_created', None)
         egg = egg.crack()
         if meta:
             egg.meta = meta
+        # crack makes a new egg: keep the date the saved egg was created
+        if date_created is not None:
+            egg.date_created = date_created
 
     return egg
 
@@ -936,13 +922,24 @@ def load_example_data(dataset='automatic'):
     recall experiment as described here: https://psyarxiv.com/psh48/. The subjects
     studied 8 lists of 16 words each and then performed a free recall test.
 
-    The naturalistic example data is an egg containing 17 subjects who viewed and verbally
-    recounted an episode of the BBC series Sherlock, as described here:
-    https://www.nature.com/articles/nn.4450. We fit a topic model to hand-annotated
-    text-descriptions of scenes from the video and used the model to transform both the
-    scene descriptions and manual transcriptions of each subject's verbal recall. We then
-    used a Hidden Markov Model to segment the video model and the recall models, by subject,
-    into k events.
+    The naturalistic example data is the data of Heusser, Fitzpatrick & Manning (2021),
+    "Geometric models reveal behavioural and neural signatures of transforming naturalistic
+    experiences into episodic memories", Nature Human Behaviour, 5, 905-919,
+    https://doi.org/10.1038/s41562-021-01051-6: 17 subjects who watched and then verbally
+    recounted the first episode of the BBC series Sherlock (the experiment of Chen et al.,
+    2017, Nature Neuroscience, https://doi.org/10.1038/nn.4450). A topic model fit to
+    annotations of the video's scenes turned the video and each subject's recall into
+    topic vectors, and a hidden Markov model segmented them into events: 30 video events
+    and, per subject, between 10 and 29 recall events (the files video_events.npy and
+    recall_events.npy of https://github.com/ContextLab/sherlock-topic-model-paper at
+    commit 81f90b8). Each subject has one list: the presented items are the 30 video
+    events ('item' and 'temporal' = the event's index, 'topics' = its 100-dimensional
+    topic vector) and the recalled items are the subject's recall events, in order
+    ('topics' = the recall event's topic vector; 'item' and 'temporal' = the index of the
+    video event it matches best, the largest correlation, the paper's rule). The distance
+    function of 'topics' is 'correlation', as in the paper, so that
+    `egg.analyze('spc', match='best', features=['topics'])` reproduces its analyses.
+    `egg.meta` holds the reference and the source.
 
     The cmr example data contains behavioral data from Polyn, Norman & Kahana (2009),
     "A Context Maintenance and Retrieval Model of Organizational Processes in Free Recall",
@@ -963,16 +960,24 @@ def load_example_data(dataset='automatic'):
     features are 'List length', 'Rate' (seconds per item), 'Condition' (e.g.
     'LL10-2s') and 'temporal' (serial position, from 0).
 
-    The frfr example data contains behavioral data from a series of free recall experiments
-    investigating how different word features affect memory organization. The dataset contains
-    452 subjects across 11 experimental conditions: feature-rich (all features varied),
-    category, color, length, first-letter, location, size, adaptive, reduced, reduced-early,
-    and reduced-late. Each subject studied 16 lists of 16 words. The items are words;
-    their features are 'Category', 'First letter', 'Size', 'Word length', 'Color',
-    'Location', 'Condition' (the experimental condition, e.g. 'Feature rich'),
-    'List type' ('Early' or 'Late') and 'temporal' (serial position, from 0).
-    Reference: Heusser, A.C., Fitzpatrick, P.C., & Manning, J.R. (2018). How is experience
-    transformed into memory? bioRxiv. https://doi.org/10.1101/409987
+    The frfr example data is the data of Manning, Whitaker, Fitzpatrick, Lee, Frantz,
+    Bollinger, Romanova, Field & Heusser (2023), "Feature and order manipulations in a free
+    recall task affect memory for current and future lists", PsyArXiv,
+    https://doi.org/10.31234/osf.io/erzfp (the data of
+    https://github.com/ContextLab/FRFR-analyses). 452 subjects in 11 conditions each studied
+    and recalled 16 lists of 16 words. The items are words, with the features of the
+    'automatic' data: 'category' (e.g. 'FRUITS'), 'size' ('small' or 'large'),
+    'firstLetter', 'wordLength', 'color' (RGB) and 'location' (onscreen position), and
+    'temporal' (serial position, from 0; for a recalled word that was not on the list,
+    NaN). `egg.meta['condition']` holds each subject's condition, named as in the paper:
+    'feature-rich', 'reduced', 'reduced (early)', 'reduced (late)', 'category', 'size',
+    'length', 'first letter', 'color', 'location' or 'adaptive'. `egg.meta['listgroup']`
+    holds a label for each list of each subject: 'early' (lists 1-8) or 'late' (lists
+    9-16), and in the adaptive condition 'init', 'random', 'destabilize' or 'stabilize'.
+    To analyze each subject's lists by label, pass the labels on:
+    `egg.analyze('spc', listgroup=egg.meta['listgroup'])`. Subjects can be grouped by
+    condition with `subjgroup=egg.meta['condition']` as well, except in the adaptive
+    condition, whose subjects got the batches of lists in different orders.
 
     Parameters
     ----------
@@ -980,9 +985,10 @@ def load_example_data(dataset='automatic'):
         The dataset to load. Can be 'automatic', 'manual', 'naturalistic', 'cmr', 'murd62',
         or 'frfr'. The free recall audio recordings for the 'automatic' dataset was transcribed
         by Google Cloud Speech and the 'manual' dataset was transcribed by humans. The
-        'naturalistic' dataset was transcribed by humans and transformed as described above.
-        The 'cmr' dataset is from Polyn, Norman & Kahana (2009). The 'murd62' dataset is from
-        Murdock (1962). The 'frfr' dataset is from Heusser, Fitzpatrick & Manning (2018).
+        'naturalistic' dataset is from Heusser, Fitzpatrick & Manning (2021) (recalls
+        transcribed by humans and transformed as described above). The 'cmr' dataset is
+        from Polyn, Norman & Kahana (2009). The 'murd62' dataset is from Murdock (1962). The
+        'frfr' dataset is from Manning et al. (2023).
 
     Returns
     ----------
@@ -996,4 +1002,4 @@ def load_example_data(dataset='automatic'):
 
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data',
                         dataset + '.egg')
-    return _read_egg(path, dataset in _STALE_REC_TEMPORAL).crack()
+    return _read_egg(path).crack()

@@ -724,9 +724,10 @@ def test_naturalistic_end_to_end(naturalistic, kwargs):
 def test_naturalistic_similarities_differ(naturalistic):
     kw = dict(match='smooth', features=['topics'])
     results = [values(naturalistic, 'spc', **kw, **kwargs) for kwargs in SIMILARITIES]
-    # the egg's distance for 'topics' is 'euclidean': None is 'exp'
-    assert naturalistic.dist_funcs['topics'] == 'euclidean'
-    np.testing.assert_array_equal(results[0], results[3])
+    # the egg's distance for 'topics' is 'correlation' (the Sherlock paper's
+    # distance): None is the correlation similarity
+    assert naturalistic.dist_funcs['topics'] == 'correlation'
+    np.testing.assert_array_equal(results[0], results[1])
     np.testing.assert_array_equal(
         values(naturalistic, 'spc', distance='correlation', **kw), results[1])
     np.testing.assert_array_equal(

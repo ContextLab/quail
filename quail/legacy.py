@@ -31,7 +31,9 @@ attributes:
   arrays, complex numbers and instances of other classes
 
 Pickled values are only decoded when they hold plain data (numbers, strings,
-lists, dictionaries, tuples, sets and numpy arrays). A pickle that refers to
+lists, dictionaries, tuples, sets and numpy arrays; strings pickled under
+Python 2 as `future.types.newstr` are read as plain strings, without the
+`future` package). A pickle that refers to
 any other class or function is never loaded: reading such a file raises a
 ValueError instead, because loading it could run code stored in the file.
 
@@ -281,6 +283,51 @@ for _name in ('complex', 'set', 'frozenset', 'bytearray', 'slice', 'range'):
     _PICKLE_NAMES[('builtins', _name)] = ('builtins', _name)
     _PICKLE_NAMES[('__builtin__', _name)] = ('builtins', _name)
 del _name
+# Python 2's name for str (the base class in pickles of future's newstr)
+_PICKLE_NAMES[('__builtin__', 'unicode')] = ('builtins', 'str')
+
+
+class _FutureNewstr(str):
+    """
+    Stands in for `future.types.newstr`, the Python 3-style str that the
+    `future` package gave Python 2
+
+    Eggs saved under Python 2 with `future` installed (such as those of the
+    FRFR experiments) hold some strings as pickles of newstr. Protocol 0 and
+    1 pickles rebuild one with `copy_reg._reconstructor(newstr, unicode,
+    text)` (see `_reconstruct`); protocol 2 pickles with
+    `newstr.__new__(newstr, *newstr.__getnewargs__())`, where the arguments
+    are `(text,)`. Either way the result is the plain str `text`, and the
+    `future` package is not imported.
+    """
+
+    def __new__(cls, *args):
+        if len(args) != 1 or not isinstance(args[0], (str, bytes)):
+            raise pickle.UnpicklingError(
+                "future.types.newstr pickled with " + repr(args)[:100] +
+                " instead of a single string")
+        text = args[0]
+        return text.decode('latin1') if isinstance(text, bytes) else str(text)
+
+
+# the classes of the future package that a pickle may refer to, each with the
+# builtin type it subclasses. No others are loaded
+_FUTURE_TYPES = {
+    ('future.types.newstr', 'newstr'): _FutureNewstr,
+}
+
+
+def _reconstruct(cls, base, state):
+    """
+    Safe stand-in for Python 2's `copy_reg._reconstructor(cls, base, state)`,
+    which returns `base.__new__(cls, state)`: only rebuilds the future types
+    in `_FUTURE_TYPES` from the builtin type each subclasses
+    """
+    if cls not in _FUTURE_TYPES.values() or base is not str:
+        raise pickle.UnpicklingError(
+            "copy_reg._reconstructor is only loaded for future.types.newstr "
+            "(called with " + repr(cls)[:100] + ", " + repr(base)[:100] + ")")
+    return cls(state)
 
 
 class _DataUnpickler(pickle.Unpickler):
@@ -289,6 +336,11 @@ class _DataUnpickler(pickle.Unpickler):
     def find_class(self, module, name):
         if (module, name) == ('deepdish.io.hdf5io', 'ForcePickle'):
             return _ForcePickle
+        if (module, name) in _FUTURE_TYPES:
+            return _FUTURE_TYPES[(module, name)]
+        if (module, name) in (('copy_reg', '_reconstructor'),
+                              ('copyreg', '_reconstructor')):
+            return _reconstruct
         try:
             module, name = _PICKLE_NAMES[(module, name)]
         except KeyError:

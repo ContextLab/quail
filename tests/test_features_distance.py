@@ -162,18 +162,19 @@ def test_best_match_uses_egg_dist_funcs():
 
 
 def test_naturalistic_defaults_unchanged():
-    # the egg's distance for 'topics' is 'euclidean', the old default
+    # the egg's distance for 'topics' is 'correlation' (the distance of the
+    # paper the data come from), and it is the default
     egg = quail.load_example_data('naturalistic').crack(subjects=[0, 1, 2])
-    assert egg.dist_funcs['topics'] == 'euclidean'
+    assert egg.dist_funcs['topics'] == 'correlation'
     for match in ('best', 'smooth'):
         default = egg.analyze('spc', match=match, features=['topics']).data
         explicit = egg.analyze('spc', match=match, features=['topics'],
-                               distance='euclidean').data
+                               distance='correlation').data
         np.testing.assert_array_equal(default.values, explicit.values)
     corr = egg.analyze('spc', match='smooth', features=['topics'],
-                       distance='correlation').data
+                       distance='euclidean').data
     by_dict = egg.analyze('spc', match='smooth', features=['topics'],
-                          distance={'topics': 'correlation'}).data
+                          distance={'topics': 'euclidean'}).data
     np.testing.assert_array_equal(corr.values, by_dict.values)
     assert not np.allclose(corr.values, default.values)
     cosine = egg.analyze('spc', match='smooth', features=['topics'], distance='cosine').data
