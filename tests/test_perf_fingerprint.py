@@ -35,14 +35,24 @@ def ref_feature_weights(pres_list, rec_list, dist_dict, features):
     past_words = []
     for i in range(len(rec_list) - 1):
         c, n = rec_list[i], rec_list[i + 1]
+        if c == n and c in pres_list and c not in past_words:
+            past_words.append(c)   # an immediate repeat: recalled, not scored
+            continue
         if (c in pres_list and n in pres_list) and (c not in past_words and n not in past_words):
             for feature in features:
                 c_dist = dist_dict[c][n][feature]
-                dists_filt = [dist_dict[c][j][feature] for j in dist_dict[c] if j not in past_words]
-                with warnings.catch_warnings():
-                    warnings.simplefilter('ignore', category=RuntimeWarning)
-                    avg_rank = np.mean(np.where(np.sort(dists_filt)[::-1] == c_dist)[0] + 1)
-                weights[feature].append(avg_rank / len(dists_filt))
+                # candidates: the words not recalled yet, the current one excluded
+                dists_filt = [dist_dict[c][j][feature] for j in dist_dict[c]
+                              if j not in past_words and j != c]
+                # positions of the tied candidates in descending order (missing
+                # distances first): the first one is the number of farther ones
+                tied = np.where(np.sort(dists_filt)[::-1] == c_dist)[0]
+                if len(tied) == 0 or len(dists_filt) < 2:
+                    weights[feature].append(np.nan)
+                else:
+                    # percentile rank (Polyn, Norman & Kahana, 2009)
+                    weights[feature].append((tied[0] + (len(tied) - 1) / 2.0)
+                                            / (len(dists_filt) - 1))
             past_words.append(c)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', category=RuntimeWarning)
@@ -351,16 +361,17 @@ def test_order_equals_reference(one_list, target, method, nperms, strategy):
 
 # orders given by quail before the reordering code was made faster, for
 # np.random.seed(123), nperms=6, list 0 of subject 0 of the 'automatic' data
-# and the fingerprint of that subject
+# and the fingerprint of that subject (three of them regenerated when the
+# clustering score became the percentile rank of Polyn et al., 2009)
 ORDERS_BEFORE = {
     ('permute', 'stabilize'): ['CAULIFLOWER', 'AZALEA', 'BROCCOLI', 'FOUNDATION', 'SAUCER', 'ONION', 'PICKLE', 'CARPET', 'LOG', 'BUTTERCUP', 'STRAINER', 'DAHLIA', 'FLOOR', 'ELEVATOR', 'GRIDDLE', 'DISH'],
     ('permute', 'destabilize'): ['BROCCOLI', 'DAHLIA', 'GRIDDLE', 'CARPET', 'DISH', 'PICKLE', 'ONION', 'SAUCER', 'ELEVATOR', 'FOUNDATION', 'AZALEA', 'STRAINER', 'BUTTERCUP', 'FLOOR', 'LOG', 'CAULIFLOWER'],
     ('stick', 'stabilize'): ['DAHLIA', 'STRAINER', 'GRIDDLE', 'ELEVATOR', 'FLOOR', 'SAUCER', 'ONION', 'PICKLE', 'BUTTERCUP', 'BROCCOLI', 'DISH', 'FOUNDATION', 'CARPET', 'AZALEA', 'LOG', 'CAULIFLOWER'],
-    ('stick', 'destabilize'): ['DAHLIA', 'CARPET', 'FOUNDATION', 'ELEVATOR', 'DISH', 'STRAINER', 'PICKLE', 'FLOOR', 'GRIDDLE', 'BROCCOLI', 'ONION', 'CAULIFLOWER', 'SAUCER', 'AZALEA', 'BUTTERCUP', 'LOG'],
-    ('best_stick', 'stabilize'): ['DISH', 'AZALEA', 'PICKLE', 'STRAINER', 'SAUCER', 'CAULIFLOWER', 'LOG', 'FLOOR', 'FOUNDATION', 'GRIDDLE', 'ONION', 'DAHLIA', 'BROCCOLI', 'BUTTERCUP', 'CARPET', 'ELEVATOR'],
+    ('stick', 'destabilize'): ['DAHLIA', 'CARPET', 'FOUNDATION', 'ELEVATOR', 'DISH', 'STRAINER', 'PICKLE', 'FLOOR', 'GRIDDLE', 'BROCCOLI', 'ONION', 'BUTTERCUP', 'SAUCER', 'AZALEA', 'CAULIFLOWER', 'LOG'],
+    ('best_stick', 'stabilize'): ['DISH', 'AZALEA', 'PICKLE', 'STRAINER', 'SAUCER', 'CAULIFLOWER', 'LOG', 'CARPET', 'FOUNDATION', 'BUTTERCUP', 'BROCCOLI', 'DAHLIA', 'ONION', 'GRIDDLE', 'FLOOR', 'ELEVATOR'],
     ('best_stick', 'destabilize'): ['BUTTERCUP', 'BROCCOLI', 'PICKLE', 'FLOOR', 'AZALEA', 'FOUNDATION', 'STRAINER', 'CARPET', 'GRIDDLE', 'ELEVATOR', 'DISH', 'DAHLIA', 'LOG', 'ONION', 'CAULIFLOWER', 'SAUCER'],
     ('best_choice', 'stabilize'): ['CAULIFLOWER', 'SAUCER', 'BUTTERCUP', 'FOUNDATION', 'STRAINER', 'PICKLE', 'AZALEA', 'BROCCOLI', 'DAHLIA', 'ONION', 'LOG', 'GRIDDLE', 'ELEVATOR', 'FLOOR', 'CARPET', 'DISH'],
-    ('best_choice', 'destabilize'): ['BUTTERCUP', 'DISH', 'FLOOR', 'LOG', 'SAUCER', 'CAULIFLOWER', 'CARPET', 'ELEVATOR', 'AZALEA', 'DAHLIA', 'PICKLE', 'GRIDDLE', 'BROCCOLI', 'FOUNDATION', 'STRAINER', 'ONION'],
+    ('best_choice', 'destabilize'): ['STRAINER', 'FLOOR', 'DAHLIA', 'CARPET', 'PICKLE', 'AZALEA', 'SAUCER', 'BUTTERCUP', 'CAULIFLOWER', 'ONION', 'FOUNDATION', 'GRIDDLE', 'LOG', 'ELEVATOR', 'DISH', 'BROCCOLI'],
 }
 
 

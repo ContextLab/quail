@@ -49,7 +49,8 @@ Analyses
   similarity: ``similarity=`` (``'correlation'``, ``'cosine'``, ``'exp'`` or a
   function; by default it follows from the distance in effect for each
   feature) and ``tau=`` (the rate of the ``'exp'`` similarity,
-  ``exp(-tau * distance)``; default 1.0). The other analyses raise a
+  ``exp(-tau * distance)``; by default scaled to the data, see below). The
+  other analyses raise a
   ``ValueError`` for ``match='smooth'``. See :doc:`tutorial/naturalistic` and
   "Results that change" below.
 - The feature that quail adds to every item for its serial position is named
@@ -64,6 +65,31 @@ Analyses
   items of an egg have both names with different values, ``temporal`` is kept
   when it is the serial position of the items (with a warning that the
   ``Temporal`` values were dropped); otherwise a ``ValueError`` is raised.
+
+Example data
+
+- ``quail.load_example_data('naturalistic')`` holds the data of the
+  *Sherlock* study of Heusser, Fitzpatrick & Manning (2021, *Nature Human
+  Behaviour*): 17 subjects, 30 video events and each subject's recall
+  events, as topic vectors compared by correlation distance, with recall
+  events matched to video events as in the paper's code. The egg bundled
+  before (34 events per video, compared by euclidean distance) was not the
+  paper's data. Results on ``naturalistic`` therefore differ from those of
+  0.2.2 because the data differ; the comparisons with 0.2.2 below use the
+  old egg for both versions. The lag-CRP published in that paper was
+  computed with quail 0.2.0 (lag +1: .178); the standard lag-CRP definition
+  of 0.3.0 (see "Lag-CRP: which transitions count" below) gives .248 on the
+  same data.
+- ``quail.load_example_data('frfr')`` was rebuilt from the data of
+  Manning et al. (2023, PsyArXiv), 452 subjects. Feature names are those of
+  the ``automatic`` data (``category``, ``size``, ``firstLetter``,
+  ``wordLength``, ``color``, ``location``) instead of Title-case names, and
+  the condition and list labels are no longer item features (the old egg had
+  a ``Condition`` feature): they are in ``egg.meta['condition']`` (one per
+  subject) and ``egg.meta['listgroup']`` (one per list: ``early`` and
+  ``late`` in the non-adaptive conditions; ``init``, ``random``,
+  ``destabilize`` and ``stabilize`` in the adaptive condition), in lowercase
+  and with consistent spelling.
 
 Plotting
 
@@ -303,23 +329,39 @@ items a b c a e f g h (a at positions 1 and 4) with the recalls a b a.
 Clustering scores (``'temporal'`` and ``'fingerprint'``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The score of a transition is the rank of the item recalled next among the
-candidate items, by closeness to the item just recalled. Four things changed.
+The score of a transition says how close the item recalled next is to the
+item just recalled, compared with the other items that could have been
+recalled. Four things changed.
 
 - The candidates. In 0.2.2 the item just recalled was itself a candidate (at
   distance 0 from itself), and an item recalled earlier stayed a candidate
   unless a transition out of it had been scored. Now the candidates are the
-  presented items that have not been recalled yet.
-- The rank. In 0.2.2 the score was the proportion of candidates farther away
-  than the next item, plus half the proportion at the same distance (the next
-  item included). Now it is the rank of the next item divided by the number
-  of candidates n: 1 if the closest candidate was recalled next, 1/n if the
-  farthest was, with tied candidates sharing the average of their ranks. For
-  a feature that has the same value for every item, such as ``color`` and
-  ``location`` in these data, every transition scored 0.5 in 0.2.2 and scores
-  (n + 1) / (2n) in 0.3.0.
+  presented items that have not been recalled yet, the item recalled next
+  included. The :class:`quail.Fingerprint` and
+  :class:`quail.OptimalPresenter` classes use the same candidates and the
+  same score as the analyses.
+- The score. It is now the percentile rank of Polyn, Norman & Kahana (2009,
+  *Psychological Review*, 116(1), 129-156): the proportion of the other
+  candidates that are farther from the item just recalled than the item
+  recalled next, with candidates at the same distance counting one half,
+
+  score = (G + (E - 1) / 2) / (n - 1),
+
+  where G is the number of candidates farther away than the item recalled
+  next, E the number at the same distance (that item included) and n the
+  number of candidates. The closest candidate scores 1 and the farthest 0;
+  when all the candidates are at the same distance (as for a feature that has
+  the same value for every item, such as ``color`` and ``location`` in these
+  data) the score is exactly 0.5. A transition with a single candidate left
+  has no score and is left out of the average. This is the score that the
+  psifr package computes (``1 - percentile_rank`` in ``psifr.stats``, as used
+  by its ``rank_lags`` and ``rank_distance``). In 0.2.2 the score was the
+  proportion of candidates farther away than the next item, plus half the
+  proportion at the same distance (the next item included), so the farthest
+  of n candidates scored 1/(2n) and the last item left 0.5.
 - Lists with exactly two recalled list items, which have one transition, are
-  now scored instead of being left out.
+  now scored instead of being left out (if more than one candidate was left
+  for that transition).
 - A list whose observed score is ``NaN`` stays ``NaN`` with ``permute=True``
   instead of becoming 0.
 
@@ -334,34 +376,34 @@ both versions.
      - 0.3.0
    * - temporal clustering
      - 0.5395
-     - 0.6393
+     - 0.5993
    * - fingerprint: category
      - 0.5786
-     - 0.6627
+     - 0.6255
    * - fingerprint: size
      - 0.5444
-     - 0.6169
+     - 0.5748
    * - fingerprint: firstLetter
      - 0.4588
-     - 0.5498
+     - 0.5002
    * - fingerprint: wordLength
      - 0.4533
-     - 0.5415
+     - 0.4906
    * - fingerprint: color, and fingerprint: location
      - 0.5000
-     - 0.5496
-   * - temporal clustering, ``naturalistic``
+     - 0.5000
+   * - temporal clustering, ``naturalistic`` (the egg of 0.2.2)
      - 0.7913
-     - 0.7761
-   * - fingerprint: topics, ``naturalistic``
+     - 0.7680
+   * - fingerprint: topics, ``naturalistic`` (the egg of 0.2.2)
      - 0.7962
-     - 0.7938
+     - 0.7862
    * - temporal clustering, one list, recalls a c d
      - 0.7009
-     - 0.8869
+     - 0.8667
    * - temporal clustering, one list, recalls a x c d
      - 0.7500
-     - 0.9167
+     - 0.9000
    * - temporal clustering, one list, recalls a b a c
      - 0.8125
      - 1
@@ -375,7 +417,7 @@ both versions.
 
 In 0.2.2 the temporal clustering analysis raised ``KeyError: 'temporal'``
 for an egg made from lists of words of unequal lengths, such as the
-``murd62`` subset (0.3.0: 0.7379).
+``murd62`` subset (0.3.0: 0.7129).
 
 ``match='best'``
 ~~~~~~~~~~~~~~~~
@@ -390,9 +432,9 @@ serial position of the presented item that it is. In 0.3.0 the default
 ``features=['topics']`` the accuracy, the serial position curve and the
 probability of first recall are the same in the two versions.
 
-The values below are for ``quail.load_example_data('naturalistic')`` with
-``match='best'`` and otherwise default arguments, averaged over the 17
-subjects.
+The values below are for the ``naturalistic`` egg of 0.2.2 (see "Example
+data" above) with ``match='best'`` and otherwise default arguments, averaged
+over the 17 subjects.
 
 .. list-table::
    :header-rows: 1
@@ -417,10 +459,10 @@ subjects.
      - 0.1385
    * - temporal clustering
      - ``KeyError: 'temporal'``
-     - 0.7761
+     - 0.7680
    * - fingerprint
      - ``KeyError: 'topics'``
-     - topics 0.7938, temporal 0.7761
+     - topics 0.7862, temporal 0.7680
 
 (The lag-CRP values with ``features=['topics']`` differ because of the change
 in which transitions count.)
@@ -437,9 +479,15 @@ recalled item has weights over the presented items that are not negative and
 sum to 1, and each analysis is the weighted version of the analysis with
 exact matching (see ``match`` in :func:`quail.analyze`).
 
-The values below are for ``quail.load_example_data('naturalistic')`` with
-``match='smooth'`` and ``features=['topics']``, averaged over the 17
-subjects.
+match='smooth': tau now defaults to None, meaning tau = 30 / (median
+recalled-to-presented distance of each list, per feature), so results do not
+depend on the feature's units. Pass a number to fix tau. tau with
+similarity='correlation', 'cosine' or a function, or without match='smooth',
+raises a ValueError.
+
+The values below are for the ``naturalistic`` egg of 0.2.2 (see "Example
+data" above) with ``match='smooth'`` and ``features=['topics']``, averaged
+over the 17 subjects.
 
 .. list-table::
    :header-rows: 1
@@ -449,16 +497,16 @@ subjects.
      - 0.3.0
    * - accuracy
      - 0.1614
-     - 0.4533
+     - 0.3517
    * - serial position curve, lowest and highest value
      - -0.0135, 0.2974
-     - 0.3816, 0.5170
+     - 0.0013, 0.8177
    * - probability of first recall, first position
      - 0.0596 (the same as the serial position curve)
-     - 0.0308
+     - 0.2241
    * - lag-CRP, lag -1 and lag +1
      - 0, 0
-     - 0.0371, 0.0371
+     - 0.0296, 0.1636
    * - accuracy, ``distance='correlation'``
      - 0.1095
      - 0.4360
@@ -470,10 +518,9 @@ subjects.
      - ``ValueError``
 
 With the default arguments the distance of the ``topics`` feature of this
-data set is the euclidean distance, the similarity is
-``exp(-1.0 * distance)``, and the weights of a recalled item are nearly the
-same for all presented items, so the curves are nearly flat.
-:doc:`tutorial/naturalistic` shows other settings.
+egg is the euclidean distance and the similarity is
+``exp(-tau * distance)``, with tau scaled to each list's distances as
+described above. :doc:`tutorial/naturalistic` shows other settings.
 
 Precedence of grouping arguments and order of rows
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

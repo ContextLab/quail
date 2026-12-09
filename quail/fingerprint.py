@@ -8,7 +8,7 @@ import multiprocessing
 from .egg import Egg
 from .helpers import parse_egg, old_temporal_alias
 from .analysis.analysis import _analyze_chunk
-from .analysis.clustering import fingerprint_helper
+from .analysis.clustering import fingerprint_helper, _transition_score
 from .distance import get_distance
 
 # reordering methods and strategies understood by OptimalPresenter.order
@@ -922,7 +922,7 @@ def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict,
         n = rec_list[i + 1]
 
         # if both recalled words are in the encoding list and haven't been recalled before
-        if (c in pres_list and n in pres_list) and (c not in past_words and n not in past_words):
+        if (c in pres_list and n in pres_list) and (c not in past_words and n not in past_words) and c != n:
 
             # for each feature
             for feature in valid_features:
@@ -930,16 +930,31 @@ def compute_feature_weights_dict(pres_list, rec_list, feature_list, dist_dict,
                 # distance between current and next word
                 c_dist = dist_dict[c][n][feature]
 
-                # filter dists removing the words that have already been recalled
-                dists_filt = [dist_dict[c][j][feature] for j in dist_dict[c] if j not in past_words]
+                # the candidates: the words not recalled yet (the current
+                # word is recalled, so it is not one of them)
+                dists_filt = [dist_dict[c][j][feature] for j in dist_dict[c]
+                              if j not in past_words and j != c]
 
-                # get indices
-                avg_rank = np.mean(np.where(np.sort(dists_filt)[::-1] == c_dist)[0]+1)
+                # the candidates tied with the next word, sorted in
+                # descending order (missing distances first): the ones
+                # before them are farther away
+                tied = np.where(np.sort(dists_filt)[::-1] == c_dist)[0]
 
-                # compute the weight
-                weights[feature].append(avg_rank / len(dists_filt))
+                # compute the weight: the percentile rank of the next word's
+                # distance (quail.analysis.clustering._transition_score);
+                # NaN with a single candidate, left out of the average
+                if len(tied) == 0:
+                    weights[feature].append(np.nan)  # the distance is missing
+                else:
+                    weights[feature].append(float(_transition_score(
+                        int(tied[0]), len(tied), len(dists_filt))))
 
             # keep track of what has been recalled already
+            past_words.append(c)
+
+        elif c == n and c in pres_list and c not in past_words:
+            # an immediate repeat is not scored (no choice was made), but
+            # the word has been recalled
             past_words.append(c)
 
     # average over the cluster scores for a particular dimension
@@ -970,11 +985,13 @@ def _feature_weights_arrays(pres_list, rec_list, dist_dict, features):
     past = np.zeros(dists.shape[1], dtype=bool)
     current, following, pasts = [], [], []
     for c, n in zip(recalls[:-1], recalls[1:]):
-        if c >= 0 and n >= 0 and not past[c] and not past[n]:
+        if c >= 0 and n >= 0 and c != n and not past[c] and not past[n]:
             current.append(c)
             following.append(n)
+            past[c] = True    # the current item is not a candidate
             pasts.append(past.copy())
-            past[c] = True
+        elif c >= 0 and c == n:
+            past[c] = True    # an immediate repeat: not scored, but recalled
 
     if len(current) == 0:
         return [np.float64(np.nan) for feature in features]
@@ -986,7 +1003,8 @@ def _feature_weights_arrays(pres_list, rec_list, dist_dict, features):
     n_equal = ((d == target) & left).sum(axis=2)
     # sorted in descending order, missing distances come first
     n_missing = (np.isnan(d) & left).sum(axis=2)
-    ranks = (n_missing + n_greater + (n_equal + 1) / 2.0) / left.sum(axis=1)
+    n_left = left.sum(axis=1)
+    ranks = _transition_score(n_missing + n_greater, n_equal, n_left)
     ranks[n_equal == 0] = np.nan                      # the distance is missing
 
     # np.nanmean of each feature's ranks: missing ranks count as 0 in the sum,

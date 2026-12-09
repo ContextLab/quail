@@ -56,9 +56,12 @@ def ref_clustering_score(distmat, r_idxs):
             continue
         dists = distmat[c_idx]
         dists_filt = dists[~seen]
+        if len(dists_filt) < 2:
+            continue   # a single candidate: no score (NaN), left out
         n_greater = np.sum(dists_filt > dists[n_idx])
         n_equal = np.sum(dists_filt == dists[n_idx])
-        ranks.append((n_greater + (n_equal + 1) / 2.0) / len(dists_filt))
+        # percentile rank (Polyn, Norman & Kahana, 2009), ties count one half
+        ranks.append((n_greater + (n_equal - 1) / 2.0) / (len(dists_filt) - 1))
     if len(ranks) == 0:
         return np.nan
     return float(np.mean(ranks))
@@ -301,6 +304,9 @@ def test_clustering_scores_degenerate_input():
     out = _clustering_scores(distmat, np.array([[-1, -1, -1], [1, 1, 1], [0, 1, 2]]))
     assert np.isnan(out[0]) and np.isnan(out[1])
     assert out[2] == ref_clustering_score(distmat, [0, 1, 2])
+    # all distances equal: 0 -> 1 has candidates 1 2, both tied -> (0 + 1/2) / 1
+    # = 0.5; 1 -> 2 has a single candidate (NaN, left out); mean 0.5 (was .875)
+    assert out[2] == 0.5
 
 
 def test_no_permutations_gives_nan(automatic):

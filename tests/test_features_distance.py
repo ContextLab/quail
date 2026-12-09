@@ -92,32 +92,36 @@ def test_lambda_strings_are_rejected_and_not_run(tmp_path):
 
 def test_clustering_uses_egg_dist_funcs_by_default():
     # recalled in presentation order a, b, c, d (sizes 1, 2, 4, 8).
+    # score = (farther + (tied - 1) / 2) / (candidates - 1); one candidate: NaN
     # size, euclidean: every recall is the closest remaining item -> 1.0
-    # kind, match: a->b same kind among {b,c,d}: rank (2+1)/3 = 1; b->c:
-    # c and d both differ, tied: (0 + (2+1)/2)/2 = .75; c->d: 1 -> 11/12
+    # kind, match: a->b same kind among {b,c,d}: (2 + 0) / 2 = 1; b->c:
+    # c and d both differ, tied: (0 + 1/2) / 1 = .5; c->d: one candidate,
+    # NaN -> mean .75 (was 11/12)
     fegg = sized_egg().analyze('fingerprint', features=['size', 'kind'])
-    assert fegg.data.values[0] == pytest.approx([1.0, 11 / 12])
+    assert fegg.data.values[0] == pytest.approx([1.0, 0.75])
 
 
 def test_clustering_distance_overrides():
     egg = sized_egg()
     # a callable for one feature: with the sign of the distance flipped, the
     # recalled item is always the farthest of the remaining ones:
-    # a->b: 1/3, b->c: 1/2, c->d: 1/1 -> mean 11/18; kind is unchanged
+    # a->b: 0/2, b->c: 0/1, c->d: one candidate, NaN -> mean 0 (was 11/18);
+    # kind is unchanged (.75, was 11/12)
     fegg = egg.analyze('fingerprint', features=['size', 'kind'],
                        distance={'size': neg_abs})
-    assert fegg.data.values[0] == pytest.approx([11 / 18, 11 / 12])
+    assert fegg.data.values[0] == pytest.approx([0.0, 0.75])
     # a scipy name for one feature (cityblock = euclidean for one number)
     fegg = egg.analyze('fingerprint', features=['size', 'kind'],
                        distance={'size': 'cityblock'})
-    assert fegg.data.values[0] == pytest.approx([1.0, 11 / 12])
+    assert fegg.data.values[0] == pytest.approx([1.0, 0.75])
     # one distance for all features: 'match' on size makes all sizes differ,
-    # so every transition is a tie: (0 + (3+1)/2)/3, (0 + 3/2)/2, 1
+    # so every transition is a tie: (0 + 2/2)/2 = .5, (0 + 1/2)/1 = .5, and
+    # c->d has one candidate (NaN) -> .5 (was (2/3 + 3/4 + 1)/3); kind .75
     fegg = egg.analyze('fingerprint', features=['size', 'kind'], distance='match')
-    assert fegg.data.values[0] == pytest.approx([(2 / 3 + 3 / 4 + 1) / 3, 11 / 12])
+    assert fegg.data.values[0] == pytest.approx([0.5, 0.75])
     # the egg's own entry is what distance=None uses
     egg.dist_funcs['size'] = neg_abs
-    assert egg.analyze('fingerprint', features=['size']).data.values[0] == pytest.approx([11 / 18])
+    assert egg.analyze('fingerprint', features=['size']).data.values[0] == pytest.approx([0.0])
     # and the egg is not changed by an override
     egg.analyze('fingerprint', features=['size'], distance='cityblock')
     assert egg.dist_funcs['size'] is neg_abs and egg.dist_funcs['kind'] == 'match'

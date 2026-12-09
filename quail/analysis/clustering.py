@@ -123,6 +123,7 @@ def _valid_cells(cells):
 
 
 def _get_corrected_rank(x, dists):
+    # Not used by the analyses (see _transition_score for the score they use).
     # Legacy behavior: Average rank of matches (unnormalized? No, normalized by len)
     # dists are sorted ascending by default in numpy, but we assumed descending for 'rank'?
     # Fingerprint logic: High rank = Good match (low distance).
@@ -352,6 +353,47 @@ def _match_best(p, rec_cells, feature, metric):
     return [int(np.nanargmin(row)) for row in matchmat[usable]]
 
 
+def _transition_score(n_greater, n_equal, n):
+    """
+    Clustering score of one transition (numbers or arrays of the same shape):
+    the percentile rank of the distance of the item recalled next among the
+    distances to the candidates.
+
+    n_greater : number of candidates farther from the current item than the
+        item recalled next
+    n_equal : number of candidates at the same distance as the item recalled
+        next, that item included (so at least 1)
+    n : number of candidates (the items not recalled yet, the one recalled
+        next included)
+
+    The score is
+
+        (n_greater + (n_equal - 1) / 2) / (n - 1)
+
+    the proportion of the other candidates that are farther from the current
+    item than the item recalled next, ties counting one half: 1 if the
+    closest candidate was recalled next, 0 if the farthest was, and exactly
+    0.5 when every candidate is tied (as for a feature that has the same value
+    for every item). With a single candidate (n = 1) there is no choice to
+    score and the score is NaN; such transitions are left out of the average.
+
+    This is the temporal and semantic factor score of Polyn, Norman & Kahana
+    (2009, Psychological Review 116(1), 129-156; PMC2630591): the proportion
+    of the possible distances (to the words not yet recalled) that the
+    observed distance is less than, ties counting halfway, so that the
+    closest choice scores 1. It equals 1 - percentile_rank in psifr
+    (github.com/mortonne/psifr, src/psifr/stats.py, as used by rank_lags and
+    rank_distance), where percentile_rank = (rank - 1) / (n - 1) with
+    average ranks and is NaN when one candidate remains.
+    """
+    n_greater = np.asarray(n_greater, dtype=float)
+    n_equal = np.asarray(n_equal, dtype=float)
+    n = np.asarray(n, dtype=float)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        score = (n_greater + (n_equal - 1) / 2.0) / (n - 1)
+    return np.where(n > 1, score, np.nan)
+
+
 def _clustering_score(distmat, r_idxs):
     """
     Mean clustering score over the transitions of one recall sequence.
@@ -363,9 +405,10 @@ def _clustering_score(distmat, r_idxs):
     For each transition (current -> next), the candidates are the presented
     items that have not been recalled yet (without the current item). The
     score is the rank of the next item among the candidates by closeness to
-    the current item, divided by the number of candidates: 1 if the closest
-    candidate was recalled next, 1/n if the farthest of n was. Tied
-    candidates share the average of their ranks. A transition is scored only
+    the current item, as a percentile rank (see _transition_score): 1 if the
+    closest candidate was recalled next, 0 if the farthest was, 0.5 when all
+    the candidates are tied. A transition with a single candidate left has no
+    score and is left out of the average. A transition is scored only
     if both of its items are presented items recalled for the first time:
     transitions into or out of an intrusion or a repeated recall are skipped
     (as in the lag-CRP analysis), not bridged. Intrusions do not change the
@@ -387,7 +430,9 @@ def _clustering_score(distmat, r_idxs):
         dists_filt = dists[~seen]
         n_greater = np.sum(dists_filt > target_dist)
         n_equal = np.sum(dists_filt == target_dist)
-        ranks.append((n_greater + (n_equal + 1) / 2.0) / len(dists_filt))
+        if len(dists_filt) < 2:
+            continue   # a single candidate: no choice to score
+        ranks.append(float(_transition_score(n_greater, n_equal, len(dists_filt))))
     if len(ranks) == 0:
         return np.nan
     return float(np.mean(ranks))
@@ -425,8 +470,9 @@ def _clustering_scores(distmat, orders):
         left = ~seen
         n_greater = ((dists > target) & left).sum(axis=1)
         n_equal = ((dists == target) & left).sum(axis=1)
-        n_left = np.maximum(left.sum(axis=1), 1)   # 0 only where not scored
-        ranks[:, i] = (n_greater + (n_equal + 1) / 2.0) / n_left
+        n_left = left.sum(axis=1)
+        ok = ok & (n_left > 1)   # a single candidate: no choice to score
+        ranks[:, i] = np.where(ok, _transition_score(n_greater, n_equal, n_left), 0.0)
         scored[:, i] = ok
 
     # mean of each sequence's scored transitions. Sequences are grouped by

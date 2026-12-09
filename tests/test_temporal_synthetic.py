@@ -19,8 +19,9 @@ def calculate_expected_score_manual(recall_indices, dist_func='euclidean'):
     6. Rank of target j:
        n_greater = count(dists > target_dist)
        n_equal = count(dists == target_dist)
-       avg_rank = n_greater + (n_equal + 1) / 2.0
-    7. Score = avg_rank / len(pool)
+    7. Score = (n_greater + (n_equal - 1) / 2) / (len(pool) - 1), the
+       percentile rank of Polyn, Norman & Kahana (2009); a pool of one
+       candidate has no score (NaN) and is left out.
     8. Average scores over all transitions.
     """
     
@@ -65,12 +66,13 @@ def calculate_expected_score_manual(recall_indices, dist_func='euclidean'):
         n_greater = np.sum(dists > target_dist)
         n_equal = np.sum(dists == target_dist)
         
-        avg_rank = n_greater + (n_equal + 1) / 2.0
-        step_score = avg_rank / len(pool)
-        scores.append(step_score)
-        
         seen.add(c_idx)
-        
+        if len(pool) < 2:
+            continue   # a single candidate: no choice to score
+
+        step_score = (n_greater + (n_equal - 1) / 2.0) / (len(pool) - 1)
+        scores.append(step_score)
+
     return np.mean(scores)
 
 def create_egg(recall_indices):
@@ -151,8 +153,8 @@ def test_score_targets():
     Construct sequences to hit specific score ranges to satisfy user request:
     "verify that we get back the correct scores (0, 0.25, 0.5, 0.75, 1.0)"
     
-    Note: Exact 0.0 is impossible as min rank for a match is 0.5 (if unique worst).
-    Score = Rank / PoolSize. Min score for pool size N is 0.5/N.
+    Score = (n_greater + (n_equal - 1) / 2) / (PoolSize - 1): 1 for the
+    closest candidate, 0 for the farthest.
     """
     
     # 1. Target 1.0 (Perfect Serial)
@@ -164,19 +166,19 @@ def test_score_targets():
     assert np.isclose(score, 1.0)
     assert np.isclose(score, expected)
     
-    # 2. Target ~0.0 (Worst possible clustering)
+    # 2. Target 0.0 (Worst possible clustering)
     # [0, 4, 1, 3, 2]
-    # 0->4 (Dist 4, Worst in {1,2,3,4}): Rank 0.5. Score 0.5/4 = 0.125
-    # 4->1 (Dist 3, Worst in {1,2,3}):   Rank 0.5. Score 0.5/3 = 0.166
-    # 1->3 (Dist 2, Worst in {2,3}):     Rank 0.5. Score 0.5/2 = 0.25
-    # 3->2 (Dist 1, Only in {2}):        Rank 0.5. Score 0.5/1 = 0.5
-    # Avg: (0.125 + 0.166.. + 0.25 + 0.5) / 4 = 1.0416 / 4 = 0.2604
+    # 0->4 (Dist 4, farthest of {1,2,3,4}): 0 farther, 1 tied -> 0/3 = 0
+    # 4->1 (Dist 3, farthest of {1,2,3}):   0/2 = 0
+    # 1->3 (Dist 2, farthest of {2,3}):     0/1 = 0
+    # 3->2 (only candidate {2}):            NaN, left out
+    # Avg: 0 (was 0.5208 = (1/4 + 1/3 + 1/2 + 1) / 4 with the old rule)
     indices = [0, 4, 1, 3, 2]
     egg = create_egg(indices)
     score = egg.analyze('temporal').data.iloc[0,0]
     expected = calculate_expected_score_manual(indices)
     assert np.isclose(score, expected)
-    assert np.isclose(score, 0.5208333333333333)
+    assert np.isclose(score, 0.0)
 
     # 3. Target ~0.75
     # [0, 2, 1, 3]

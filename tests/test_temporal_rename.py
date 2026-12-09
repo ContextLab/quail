@@ -9,7 +9,10 @@ written.
 
 The files in tests/data/dev030 were written by the development code
 (scripts/make_dev030_eggs.py); truth.json holds the results that code
-computed from them.  The files in quail/data and tests/data/legacy are the
+computed from them; truth.json['percentile_rank'] holds the results of the
+clustering analyses ('fingerprint', 'temporal') computed from the same files
+with the percentile-rank score of quail 0.3.0, which replaced the tie rule of
+the development code.  The files in quail/data and tests/data/legacy are the
 bundled example data and eggs written by quail 0.2.2.
 """
 import json
@@ -36,6 +39,8 @@ BUNDLED = os.path.join(os.path.dirname(quail.__file__), 'data')
 
 with open(os.path.join(DEV, 'truth.json')) as f:
     TRUTH = json.load(f)
+# clustering results under the current score (see the module docstring)
+CURRENT = TRUTH['percentile_rank']
 
 
 def cells(table):
@@ -172,8 +177,9 @@ def test_dev_egg_is_converted(loader, update, no_warnings):
     assert 'Temporal' not in keys(egg.pres) | keys(egg.rec)
     # the key keeps its place among the features of an item
     assert list(egg.pres.iloc[0, 0])[-1] == 'temporal'
-    for analysis in ('fingerprint', 'temporal', 'lagcrp'):
-        assert_table(egg.analyze(analysis), TRUTH['automatic'][analysis])
+    for analysis in ('fingerprint', 'temporal'):
+        assert_table(egg.analyze(analysis), CURRENT['automatic'][analysis])
+    assert_table(egg.analyze('lagcrp'), TRUTH['automatic']['lagcrp'])
 
 
 def test_dev_egg_of_words_is_converted(no_warnings):
@@ -181,7 +187,7 @@ def test_dev_egg_of_words_is_converted(no_warnings):
     assert egg.feature_names == ['temporal']
     assert [c['temporal'] for c in egg.rec.loc[(0, 0)].values[[0, 1, 3]]] == [1, 0, 2]
     assert np.isnan(egg.rec.loc[(0, 0)].values[2]['temporal'])   # 'goat'
-    assert_table(egg.analyze('temporal'), TRUTH['words']['temporal'])
+    assert_table(egg.analyze('temporal'), CURRENT['words']['temporal'])
     assert_table(egg.analyze('spc'), TRUTH['words']['spc'])
 
 
@@ -192,7 +198,7 @@ def test_dev_egg_pickled_whole_is_converted(update, no_warnings):
     assert list(egg.dist_funcs) == ['temporal']
     assert keys(egg.pres) == {'item', 'temporal'}
     assert keys(egg.rec) == {'item', 'temporal'}
-    assert_table(egg.analyze('temporal'), TRUTH['words']['temporal'])
+    assert_table(egg.analyze('temporal'), CURRENT['words']['temporal'])
 
 
 def test_dev_egg_with_both_names_keeps_one(no_warnings):
@@ -214,11 +220,12 @@ def test_dev_egg_with_both_names_keeps_one(no_warnings):
 
     for result, kwargs in [('fingerprint', {}), ('fingerprint_best', {'match': 'best'})]:
         fegg = egg.analyze('fingerprint', **kwargs)
-        old = pd.DataFrame(truth[result]['values'], columns=truth[result]['columns'])
+        current = CURRENT['naturalistic'][result]
+        old = pd.DataFrame(current['values'], columns=current['columns'])
         assert list(fegg.data.columns) == ['topics', 'temporal']
         np.testing.assert_array_equal(fegg.data['topics'].values, old['topics'].values)
-        np.testing.assert_array_equal(fegg.data['temporal'].values, old['Temporal'].values)
-    assert_table(egg.analyze('temporal', match='best'), truth['temporal_best'])
+        np.testing.assert_array_equal(fegg.data['temporal'].values, old['temporal'].values)
+    assert_table(egg.analyze('temporal', match='best'), CURRENT['naturalistic']['temporal_best'])
     assert_table(egg.analyze('accuracy', match='best', features=['topics']),
                  truth['accuracy_best_topics'])
 

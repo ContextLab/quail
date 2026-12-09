@@ -213,9 +213,9 @@ def test_repeated_presentation_is_credited_once_per_recall():
     crp = egg_lags(twice)
     assert crp[3] == 1.0 and crp[-1] == 1.0
 
-    # temporal clustering: 1 -> 4 is the farthest of 3 candidates (1/3),
-    # 4 -> 3 the closest of the 2 left (1)
-    assert _values(twice, 'temporal')[0, 0] == pytest.approx((1 / 3 + 1) / 2)
+    # temporal clustering: 1 -> 4 is the farthest of 3 candidates (0/2),
+    # 4 -> 3 the closest of the 2 left (1/1); mean 0.5 (was (1/3 + 1) / 2)
+    assert _values(twice, 'temporal')[0, 0] == pytest.approx((0 + 1) / 2)
 
 
 def egg_lags(egg):

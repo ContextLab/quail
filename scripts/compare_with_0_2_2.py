@@ -13,6 +13,13 @@ current code. It has three modes:
         and writes them as JSON. Where a call raises, the exception text is
         recorded instead of a number.
 
+        With --naturalistic EGG, the 'naturalistic' rows use the egg in that
+        file instead of the bundled one: quail 0.3.0 bundles a different
+        data set under that name, so for a comparison of the code the
+        current version is given the egg that 0.2.2 bundles (it is
+        quail/data/naturalistic.egg of commit a537ff5^ in the repository),
+        loaded as 0.3.0 loaded it while it was bundled.
+
     python compare_with_0_2_2.py --compare a.json b.json [--all]
         prints a table of the values that differ (with --all, every value).
 
@@ -245,7 +252,20 @@ def _export(egg, subjects):
 # the measurements
 
 
-def dump(quail, path, items_path=None):
+def _old_naturalistic(quail, path):
+    """The naturalistic egg that quail 0.2.2 bundles, loaded as quail 0.3.0
+    loaded it while it was bundled: the 'temporal' values of the recalled
+    items (their output positions) are dropped, so that each recalled item
+    gets the serial position of the presented item it is"""
+    import joblib   # a file of this repository's history, see --naturalistic
+    saved = joblib.load(path)
+    saved['rec'] = [[[{k: v for k, v in cell.items() if k != 'temporal'}
+                      if isinstance(cell, dict) else cell for cell in lst]
+                     for lst in sub] for sub in saved['rec']]
+    return quail.Egg(**saved).crack()
+
+
+def dump(quail, path, items_path=None, naturalistic=None):
     import importlib.metadata as metadata
     out = {
         'quail_version': metadata.version('quail'),
@@ -260,7 +280,10 @@ def dump(quail, path, items_path=None):
     eggs = {}
     for name in ('automatic', 'manual', 'naturalistic'):
         try:
-            eggs[name] = quail.load_example_data(name)
+            if name == 'naturalistic' and naturalistic:
+                eggs[name] = _old_naturalistic(quail, naturalistic)
+            else:
+                eggs[name] = quail.load_example_data(name)
             out['data'][name] = data_identity(eggs[name])
         except Exception as e:
             out['data'][name] = {'error': '%s: %s' % (type(e).__name__, e)}
@@ -485,6 +508,7 @@ def main():
     parser.add_argument('--export-items', metavar='ITEMS_JSON')
     parser.add_argument('--dump', metavar='OUT_JSON')
     parser.add_argument('--items', metavar='ITEMS_JSON')
+    parser.add_argument('--naturalistic', metavar='EGG')
     parser.add_argument('--compare', nargs=2, metavar=('A_JSON', 'B_JSON'))
     parser.add_argument('--all', action='store_true')
     args = parser.parse_args()
@@ -500,7 +524,7 @@ def main():
     if args.export_items:
         export_items(quail, args.export_items)
     if args.dump:
-        dump(quail, args.dump, args.items)
+        dump(quail, args.dump, args.items, args.naturalistic)
 
 
 if __name__ == '__main__':

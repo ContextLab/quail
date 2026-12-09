@@ -131,11 +131,11 @@ def test_egg_with_float32_feature():
     egg = Egg(pres=pres, rec=rec, dist_funcs=mine)
     assert mine == {}
     assert egg.dist_funcs['size'] == 'euclidean'
-    # a->b: pool sizes b,c,d at distance 1,2,3 -> closest of 3 -> 1
-    # b->d: pool c,d at distance 1,2 -> farthest of 2 -> 1/2
-    # d->c: pool c only -> 1
+    # a->b: pool sizes b,c,d at distance 1,2,3 -> closest of 3 -> 2/2
+    # b->d: pool c,d at distance 1,2 -> farthest of 2 -> 0/1
+    # d->c: pool c only -> a single candidate, no score
     score = egg.analyze('fingerprint', features=['size']).data.values
-    assert score == pytest.approx(np.array([[2.5 / 3]]))
+    assert score == pytest.approx(np.array([[0.5]]))   # was 2.5/3
 
 
 # ---- item 11: ragged lists without the pandas deprecation warning ---------
@@ -220,7 +220,11 @@ def test_fingerprint_with_correlation_dist_func_no_warning():
     ranks = []
     for step, (cur, nxt) in enumerate([(0, 1), (1, 2), (2, 3)]):
         pool = [k for k in range(4) if k > step]
-        ranks.append((sum(d[cur, k] > d[cur, nxt] for k in pool) + 1) / len(pool))
+        if len(pool) < 2:
+            continue   # a single candidate: no score
+        # percentile rank (no ties here): the proportion of the other
+        # candidates that are farther than the next item
+        ranks.append(sum(d[cur, k] > d[cur, nxt] for k in pool) / (len(pool) - 1))
     assert score == pytest.approx(np.array([[np.mean(ranks)]]))
 
 

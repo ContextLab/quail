@@ -136,16 +136,20 @@ def _scores(egg, analysis='fingerprint', **kwargs):
 
 
 @pytest.mark.parametrize('rec, category, temporal', [
+    # score = (farther + (tied - 1) / 2) / (pool - 1), tied counting the
+    # recalled item itself
     # a->b: pool b c d.  category distance from a: 0 1 1 -> b is the closest
-    # of 3 -> 3/3.  serial distance from a: 1 2 3 -> closest -> 3/3
+    # of 3 -> 2/2.  serial distance from a: 1 2 3 -> closest -> 2/2
     ('ab', 1.0, 1.0),
-    # a->c: category distances 0 1 1 -> c ties with d for ranks 1 and 2 ->
-    # 1.5/3.  serial distances 1 2 3 -> c is second closest -> 2/3
-    ('ac', 0.5, 2 / 3),
-    # a->d: category as for a->c -> 1.5/3.  serial: farthest of 3 -> 1/3
-    ('ad', 0.5, 1 / 3),
-    # d->c: pool a b c.  category distance from d: 1 1 0 -> closest -> 3/3.
-    # serial distance from d: 3 2 1 -> closest -> 3/3
+    # a->c: category distances 0 1 1 -> c ties with d, none farther ->
+    # (0 + 1/2)/2 = .25 (was .5).  serial distances 1 2 3 -> one farther ->
+    # 1/2 (was 2/3)
+    ('ac', 0.25, 0.5),
+    # a->d: category as for a->c -> .25 (was .5).  serial: farthest of 3 ->
+    # 0 (was 1/3)
+    ('ad', 0.25, 0.0),
+    # d->c: pool a b c.  category distance from d: 1 1 0 -> closest -> 2/2.
+    # serial distance from d: 3 2 1 -> closest -> 2/2
     ('dc', 1.0, 1.0),
 ])
 def test_two_recalls_are_scored(rec, category, temporal):
@@ -186,22 +190,22 @@ def test_intrusion_in_the_middle_category():
     # a [intrusion] f e b on the list a b c (category X) d e f (category Y)
     #   a->x, x->f  skipped (the old code scored a->f: pool b c d e f at
     #               0 0 1 1 1 -> f ties for ranks 1-3 -> 2/5)
-    #   f->e  pool b c d e (a and f recalled) at 1 1 0 0 -> e ties for
-    #         ranks 3 and 4 -> 3.5/4
-    #   e->b  pool b c d at 1 1 0 -> b ties for ranks 1 and 2 -> 1.5/3
+    #   f->e  pool b c d e (a and f recalled) at 1 1 0 0 -> 2 farther, 2
+    #         tied -> (2 + 1/2)/3 = 5/6
+    #   e->b  pool b c d at 1 1 0 -> 0 farther, 2 tied -> (0 + 1/2)/2 = 1/4
     egg = _category_egg(['a', 'x', 'f', 'e', 'b'], SIX)
-    expected = (3.5 / 4 + 1.5 / 3) / 2
-    assert expected == pytest.approx(0.6875)
+    expected = (5 / 6 + 1 / 4) / 2
+    assert expected == pytest.approx(13 / 24)   # was 0.6875
     assert _scores(egg) == pytest.approx(np.array([[expected]]))
 
 
 def test_intrusion_in_the_middle_temporal():
     # same recall sequence; serial positions a=1 .. f=6
     #   a->x, x->f  skipped (the old code scored a->f: farthest of 5 -> 1/5)
-    #   f->e  pool b c d e at 4 3 2 1 -> closest of 4 -> 4/4
-    #   e->b  pool b c d at 3 2 1 -> farthest of 3 -> 1/3
+    #   f->e  pool b c d e at 4 3 2 1 -> closest of 4 -> 3/3
+    #   e->b  pool b c d at 3 2 1 -> farthest of 3 -> 0/2
     egg = _category_egg(['a', 'x', 'f', 'e', 'b'], SIX)
-    expected = (1 + 1 / 3) / 2
+    expected = (1 + 0) / 2   # was (1 + 1/3) / 2
     assert _scores(egg, 'temporal') == pytest.approx(np.array([[expected]]))
 
 
@@ -216,27 +220,29 @@ def test_only_transitions_through_an_intrusion_is_nan():
 def test_intrusions_at_the_ends_do_not_change_the_score():
     # [intrusion] a b [intrusion]: only a->b (closest of b c d -> 1)
     assert _scores(_category_egg(['x', 'a', 'b', 'y'])) == pytest.approx(np.array([[1.0]]))
-    # a c [intrusion]: only a->c (tie for ranks 1 and 2 of 3 -> 0.5)
-    assert _scores(_category_egg(['a', 'c', 'x'])) == pytest.approx(np.array([[0.5]]))
+    # a c [intrusion]: only a->c (c ties with d, none farther: (0 + 1/2)/2
+    # = 0.25; was 0.5)
+    assert _scores(_category_egg(['a', 'c', 'x'])) == pytest.approx(np.array([[0.25]]))
 
 
 def test_intrusion_does_not_shrink_the_pool():
     # a b [intrusion] c d on the 4-item list
-    #   a->b  pool b c d at 0 1 1 -> 3/3
+    #   a->b  pool b c d at 0 1 1 -> 2/2
     #   b->x, x->c  skipped
-    #   c->d  pool d (a b c recalled; the intrusion removes nothing) -> 1/1
+    #   c->d  pool d (a b c recalled; the intrusion removes nothing): a
+    #         single candidate, no score
     egg = _category_egg(['a', 'b', 'x', 'c', 'd'])
     assert _scores(egg) == pytest.approx(np.array([[1.0]]))
     # a c [intrusion] b d
-    #   a->c  pool b c d at 0 1 1 -> 1.5/3
-    #   b->d  pool d -> 1/1
+    #   a->c  pool b c d at 0 1 1 -> (0 + 1/2)/2 = .25
+    #   b->d  pool d: a single candidate, no score
     egg = _category_egg(['a', 'c', 'x', 'b', 'd'])
-    assert _scores(egg) == pytest.approx(np.array([[0.75]]))
+    assert _scores(egg) == pytest.approx(np.array([[0.25]]))   # was 0.75
 
 
 def test_repeat_in_the_middle_is_skipped():
-    # a b a d c: a->b (3/3); b->a, a->d skipped (a is a repeat);
-    # d->c: pool c -> 1/1
+    # a b a d c: a->b (2/2); b->a, a->d skipped (a is a repeat);
+    # d->c: pool c, a single candidate: no score
     egg = _category_egg(['a', 'b', 'a', 'd', 'c'])
     assert _scores(egg) == pytest.approx(np.array([[1.0]]))
 

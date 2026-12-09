@@ -17,6 +17,10 @@ import quail
 N_SUBJECTS = 7
 FEATURES = ['color', 'location', 'category', 'firstLetter', 'size',
             'wordLength', 'temporal']
+# color and location have the same value for every item of a list, so they
+# score exactly 0.5 on every list: a density of them has no width and
+# seaborn draws no curve for them
+VARYING = [f for f in FEATURES if f not in ('color', 'location')]
 
 
 @pytest.fixture(scope='module')
@@ -582,7 +586,7 @@ def test_kde_fingerprint_draws_one_curve_per_feature(ungrouped):
     assert ax.get_xlabel() == 'Clustering score'
     assert ax.get_ylabel() == 'Density'
     lines = drawn_lines(ax)
-    assert len(lines) == len(FEATURES)
+    assert len(lines) == len(VARYING)
     # legend on by default, one entry per feature, in the data's order
     legend = ax.get_legend()
     assert legend.get_title().get_text() == 'Feature'
@@ -596,6 +600,9 @@ def test_kde_fingerprint_draws_one_curve_per_feature(ungrouped):
         scores = fegg.data[feature].dropna()
         match = [l for l in lines
                  if to_rgb(l.get_color()) == to_rgb(handle.get_color())]
+        if feature not in VARYING:
+            assert len(match) == 0 and (scores == 0.5).all()
+            continue
         assert len(match) == 1
         x, y = match[0].get_xdata(), match[0].get_ydata()
         assert x.min() == pytest.approx(scores.min())
@@ -604,7 +611,7 @@ def test_kde_fingerprint_draws_one_curve_per_feature(ungrouped):
         # a density: the largest value is near where the scores are
         assert scores.min() <= x[np.argmax(y)] <= scores.max()
     # different features have different colors
-    assert len(set(to_rgb(l.get_color()) for l in lines)) == len(FEATURES)
+    assert len(set(to_rgb(l.get_color()) for l in lines)) == len(VARYING)
 
 
 def test_kde_fingerprint_shows_conditions_as_line_styles(grouped, egg, halves):
@@ -612,16 +619,16 @@ def test_kde_fingerprint_shows_conditions_as_line_styles(grouped, egg, halves):
     fig, ax = plt.subplots()
     quail.plot(fegg, ax=ax, plot_style='kde')
     lines = drawn_lines(ax)
-    assert len(lines) == 2 * len(FEATURES)
+    assert len(lines) == 2 * len(VARYING)
     assert sorted(l.get_linestyle() for l in lines) == (
-        ['-'] * len(FEATURES) + ['--'] * len(FEATURES))
+        ['-'] * len(VARYING) + ['--'] * len(VARYING))
     texts = [t.get_text() for t in ax.get_legend().get_texts()]
     assert texts == FEATURES + ['List', 'early', 'late']
 
     # only the conditions asked for
     fig, ax = plt.subplots()
     quail.plot(fegg, ax=ax, plot_style='kde', listconds=['late'])
-    assert len(drawn_lines(ax)) == len(FEATURES)
+    assert len(drawn_lines(ax)) == len(VARYING)
     assert [t.get_text() for t in ax.get_legend().get_texts()] == FEATURES
     late = fegg.data.xs('late', level=1)
     assert ax.get_xlim() == pytest.approx((np.nanmin(late.values),
@@ -631,7 +638,7 @@ def test_kde_fingerprint_shows_conditions_as_line_styles(grouped, egg, halves):
     fig, ax = plt.subplots()
     quail.plot(fegg, ax=ax, plot_style='kde', plot_type='subject',
                subjname='Group', subjgroup=['a'] * 3 + ['b'] * 4)
-    assert len(drawn_lines(ax)) == 2 * len(FEATURES)
+    assert len(drawn_lines(ax)) == 2 * len(VARYING)
     texts = [t.get_text() for t in ax.get_legend().get_texts()]
     assert texts == FEATURES + ['Group', 'a', 'b']
 

@@ -27,10 +27,11 @@ def _category_egg(rec):
 
 def test_single_feature_as_string():
     egg = _category_egg('abcd')
-    # a->b: pool b c d at distance 0 1 1 -> rank 3 of 3 -> 1
-    # b->c: pool c d at distance 1 1 (tie) -> 1.5 of 2 -> 0.75
-    # c->d: pool d -> 1
-    expected = (1 + 0.75 + 1) / 3
+    # score = (farther + (tied - 1) / 2) / (pool - 1)
+    # a->b: pool b c d at distance 0 1 1 -> 2 farther -> 2/2 = 1
+    # b->c: pool c d at distance 1 1 (tie) -> (0 + 1/2)/1 = 0.5
+    # c->d: pool d, a single candidate -> no score
+    expected = (1 + 0.5) / 2   # was (1 + 0.75 + 1) / 3
     as_string = egg.analyze('fingerprint', features='category').data
     as_list = egg.analyze('fingerprint', features=['category']).data
     assert list(as_string.columns) == ['category']
@@ -46,13 +47,13 @@ def _best_egg():
     pres = [[[{'item': k, 'pos': p} for k, p in zip('abcd', [0, 10, 20, 30])]] * 2]
     # list 0: recalls nearest to a, b, d, c
     #   a->b: pool b c d at 10 20 30 -> closest -> 1
-    #   b->d: pool c d at 10 20 -> farthest of 2 -> 0.5
-    #   d->c: pool c -> 1                                   mean 2.5/3
+    #   b->d: pool c d at 10 20 -> farthest of 2 -> 0
+    #   d->c: pool c, a single candidate -> no score        mean 0.5
     # list 1: recalls nearest to a, a, b, c, d, d (longer than the list, so
     # list 0's recalls are NaN padded)
     #   a->a, a->b: not counted (repeat of a)
     #   b->c: pool c d at 10 20 -> closest -> 1
-    #   c->d: pool d -> 1
+    #   c->d: pool d, a single candidate -> no score
     #   d->d: not counted                                   mean 1
     rec = [[[{'item': 'r%d' % i, 'pos': p} for i, p in enumerate([1, 11, 29, 21])],
             [{'item': 'r%d' % i, 'pos': p} for i, p in enumerate([0, 0.5, 10, 20, 30, 29])]]]
@@ -63,7 +64,7 @@ def test_best_match_hand_computed():
     egg = _best_egg()
     assert egg.rec.shape == (2, 6)
     data = egg.analyze('fingerprint', match='best', features=['pos']).data
-    assert data.values == pytest.approx(np.array([[2.5 / 3], [1.0]]))
+    assert data.values == pytest.approx(np.array([[0.5], [1.0]]))   # was 2.5/3, 1
     # exact matching finds no recalled item on the list at all
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)
@@ -78,11 +79,11 @@ def test_best_match_equals_exact_when_recalls_are_presented_items():
     egg = Egg(pres=pres, rec=rec)
     best = egg.analyze('fingerprint', match='best', features=['size']).data.values
     exact = egg.analyze('fingerprint', match='exact', features=['size']).data.values
-    # c->a: pool a b d e at 3 2 4 12 -> a is 2nd closest of 4 -> 3/4
-    # a->b: pool b d e at 1 7 15 -> closest -> 1
-    # b->e: pool d e at 6 14 -> farthest of 2 -> 1/2
-    # e->d: pool d -> 1
-    expected = (0.75 + 1 + 0.5 + 1) / 4
+    # c->a: pool a b d e at 3 2 4 12 -> 2 farther (d e) -> 2/3
+    # a->b: pool b d e at 1 7 15 -> closest -> 2/2
+    # b->e: pool d e at 6 14 -> farthest of 2 -> 0/1
+    # e->d: pool d, a single candidate -> no score
+    expected = (2 / 3 + 1 + 0) / 3   # was (0.75 + 1 + 0.5 + 1) / 4
     assert exact == pytest.approx(np.array([[expected]]))
     assert best == pytest.approx(np.array([[expected]]))
 
@@ -147,10 +148,10 @@ def test_best_match_long_recall_short_list():
     assert np.isnan(data).all()
     rec = [[[{'item': 'r%d' % i, 'pos': p} for i, p in enumerate([20, 0, 1, 10, 11, 9])]]]
     egg = Egg(pres=pres, rec=rec)
-    # maps to c a a b b b: c->a pool a b at 20 10 -> farthest of 2 -> 0.5;
-    # nothing else countable
+    # maps to c a a b b b: c->a pool a b at 20 10 -> farthest of 2 -> 0
+    # (was 0.5); nothing else countable
     data = egg.analyze('fingerprint', match='best', features=['pos']).data.values
-    assert data == pytest.approx(np.array([[0.5]]))
+    assert data == pytest.approx(np.array([[0.0]]))
 
 
 # ---- item 9: NaN observed score stays NaN under permutation ---------------
