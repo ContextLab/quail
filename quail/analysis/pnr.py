@@ -6,7 +6,7 @@ from ..helpers import nanmean
 
 
 def pnr_helper(egg, position, match='exact',
-               distance=None, features=None, similarity=None, tau=1.0):
+               distance=None, features=None, similarity=None, tau=None):
 
     """
     Computes probability of a word being recalled nth (in the appropriate recall
@@ -61,8 +61,8 @@ def pnr_helper(egg, position, match='exact',
         'correlation' or 'cosine' distance gives that similarity, any other
         distance gives 'exp').  Negative similarities are set to zero.
 
-    tau : float
-        Rate of the 'exp' similarity (default 1.0); must be positive.
+    tau : None or float
+        Rate of the 'exp' similarity.  None (default): 30 divided by the median recalled-to-presented distance of each list (see quail.analysis.smooth); a positive number is used as given.
 
     Returns
     ----------

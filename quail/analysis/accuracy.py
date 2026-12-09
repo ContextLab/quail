@@ -4,7 +4,7 @@ from .smooth import smooth_weights, recalled_mass
 from ..helpers import nanmean
 
 def accuracy_helper(egg, match='exact', distance=None,
-                    features=None, posgroup=None, similarity=None, tau=1.0):
+                    features=None, posgroup=None, similarity=None, tau=None):
     """
     Computes proportion of words recalled
 
@@ -59,8 +59,8 @@ def accuracy_helper(egg, match='exact', distance=None,
         'correlation' or 'cosine' distance gives that similarity, any other
         distance gives 'exp').  Negative similarities are set to zero.
 
-    tau : float
-        Rate of the 'exp' similarity (default 1.0); must be positive.
+    tau : None or float
+        Rate of the 'exp' similarity.  None (default): 30 divided by the median recalled-to-presented distance of each list (see quail.analysis.smooth); a positive number is used as given.
 
     posgroup : list or None
         One label per presentation position.  If given, accuracy is computed

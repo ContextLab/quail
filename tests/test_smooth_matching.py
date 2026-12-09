@@ -145,27 +145,31 @@ def test_weights_exp_by_hand(tau, expected):
     egg = scalar_egg([0, LN2, 2 * LN2], [0, 2 * LN2])
     W = smooth_weights(egg, features=['x'], similarity='exp', tau=tau)[0]
     np.testing.assert_allclose(W, expected, atol=1e-12)
-    # 'exp' is the default for a euclidean feature
-    if tau == 1.0:
-        np.testing.assert_allclose(smooth_weights(egg, features=['x'])[0], expected,
-                                   atol=1e-12)
+    # 'exp' is the default for a euclidean feature, and tau=None is
+    # 30 / median distance: the six distances are 0, ln 2, 2 ln 2 (twice
+    # each), so the median is ln 2
+    np.testing.assert_allclose(
+        smooth_weights(egg, features=['x'])[0],
+        smooth_weights(egg, features=['x'], similarity='exp', tau=30 / LN2)[0],
+        rtol=1e-12, atol=1e-300)
 
 
 def test_exp_uses_the_distance_argument_and_egg_dist_funcs():
     # cityblock distance between [0, 0] and [ln 2, ln 2] is 2 ln 2 -> 1/4;
     # euclidean is sqrt(2) ln 2
     egg = vector_egg([[0, 0], [LN2, LN2]], [[0, 0]])
-    W = smooth_weights(egg, features=['v'], similarity='exp', distance='cityblock')[0]
+    W = smooth_weights(egg, features=['v'], similarity='exp', distance='cityblock',
+                       tau=1.0)[0]
     np.testing.assert_allclose(W, [[4/5, 1/5]], atol=1e-12)
-    W = smooth_weights(egg, features=['v'], similarity='exp')[0]
+    W = smooth_weights(egg, features=['v'], similarity='exp', tau=1.0)[0]
     s = np.exp(-np.sqrt(2) * LN2)
     np.testing.assert_allclose(W, [[1 / (1 + s), s / (1 + s)]], atol=1e-12)
     # a distance function of the egg is used when distance is not given
     egg.dist_funcs['v'] = 'cityblock'
-    W = smooth_weights(egg, features=['v'], similarity='exp')[0]
+    W = smooth_weights(egg, features=['v'], similarity='exp', tau=1.0)[0]
     np.testing.assert_allclose(W, [[4/5, 1/5]], atol=1e-12)
     np.testing.assert_allclose(
-        values(egg, 'spc', match='smooth', similarity='exp', features=['v']),
+        values(egg, 'spc', match='smooth', similarity='exp', tau=1.0, features=['v']),
         [[4/5, 1/5]], atol=1e-12)
 
 
@@ -594,10 +598,10 @@ def test_bad_similarity_raises(analysis, similarity):
 
 
 @pytest.mark.parametrize('analysis', ANALYSES)
-@pytest.mark.parametrize('tau', [0, -1.0, float('nan'), float('inf'), 'fast', None, True])
+@pytest.mark.parametrize('tau', [0, -1.0, float('nan'), float('inf'), 'fast', True])
 def test_bad_tau_raises(analysis, tau):
     egg = scalar_egg([0, 1, 2], [0, 2])
-    with pytest.raises(ValueError, match='tau must be a positive number'):
+    with pytest.raises(ValueError, match='tau must be None or a positive number'):
         egg.analyze(analysis, match='smooth', similarity='exp', tau=tau)
 
 
@@ -605,9 +609,9 @@ def test_bad_arguments_raise_in_the_core_too():
     egg = vector_egg(E, REC)
     with pytest.raises(ValueError, match='similarity not recognized'):
         smooth_weights(egg, similarity='nearest')
-    with pytest.raises(ValueError, match='tau must be a positive number'):
+    with pytest.raises(ValueError, match='tau must be None or a positive number'):
         smooth_weights(egg, similarity='exp', tau=0)
-    with pytest.raises(ValueError, match='tau must be a positive number'):
+    with pytest.raises(ValueError, match='tau must be None or a positive number'):
         list_weights([], [], ['v'], tau=-2)
 
 
@@ -767,3 +771,109 @@ def test_module_functions_on_small_weights():
     crp = smooth_lagcrp(W, 3)
     np.testing.assert_allclose(crp, [np.nan, np.nan, np.nan, np.nan, 0, 1, np.nan],
                                equal_nan=True)
+
+
+# 7. tau=None: the rate scaled to the data ---------------------------------------
+
+def _scaled_egg(egg, feature, factor):
+    """A copy of egg with every value of a numeric feature multiplied by factor"""
+    def scale_cell(cell):
+        if isinstance(cell, dict) and feature in cell:
+            cell = dict(cell)
+            cell[feature] = (np.asarray(cell[feature], dtype=float) * factor).tolist()
+        return cell
+    pres = [[[scale_cell(c) for c in row] for row in egg.pres.loc[s].values]
+            for s in egg.pres.index.levels[0]]
+    rec = [[[scale_cell(c) for c in row] for row in egg.rec.loc[s].values]
+           for s in egg.rec.index.levels[0]]
+    return Egg(pres=pres, rec=rec, dist_funcs=dict(egg.dist_funcs))
+
+
+@pytest.mark.parametrize('distance', ['euclidean', 'cityblock'])
+def test_default_tau_does_not_depend_on_the_units(naturalistic, distance):
+    egg = naturalistic.crack(subjects=[0, 1, 2])
+    big = _scaled_egg(egg, 'topics', 10.0)
+    kw = dict(match='smooth', features=['topics'], distance=distance)
+    for a, b in zip(smooth_weights(egg, features=['topics'], distance=distance),
+                    smooth_weights(big, features=['topics'], distance=distance)):
+        np.testing.assert_allclose(a, b, rtol=0, atol=1e-9)
+        assert a.max() > 0.2      # not uniform
+    for analysis in ANALYSES:
+        np.testing.assert_allclose(values(egg, analysis, **kw), values(big, analysis, **kw),
+                                   rtol=0, atol=1e-9, equal_nan=True)
+    # an explicit tau is used as given: the result changes with the units
+    small_tau = dict(kw, similarity='exp', tau=1.0)
+    assert not np.allclose(values(egg, 'spc', **small_tau), values(big, 'spc', **small_tau))
+
+
+def test_default_tau_on_a_feature_of_single_numbers_does_not_depend_on_the_units():
+    egg = quail.load_example_data('automatic').crack(subjects=[0, 1])
+    big = _scaled_egg(egg, 'wordLength', 10.0)
+    for analysis in ANALYSES:
+        a = values(egg, analysis, match='smooth', features=['wordLength'])
+        b = values(big, analysis, match='smooth', features=['wordLength'])
+        np.testing.assert_allclose(a, b, rtol=0, atol=1e-9, equal_nan=True)
+
+
+def test_default_tau_is_30_over_the_median_distance_of_each_list():
+    # two lists with different distance scales; tau=None uses each list's own
+    # median: list 0 distances 0, 1, 2, 2, 1, 0 -> median 1;
+    # list 1 distances 0, 4, 4, 8, 0, 8 ... (x 4) -> median 4
+    pres = [[[{'item': i, 'x': x} for i, x in enumerate([0, 1, 2])],
+             [{'item': i, 'x': x} for i, x in enumerate([0, 4, 8])]]]
+    rec = [[[{'item': 0, 'x': 0}, {'item': 2, 'x': 2}],
+            [{'item': 0, 'x': 0}, {'item': 2, 'x': 8}]]]
+    egg = Egg(pres=pres, rec=rec)
+    W = smooth_weights(egg, features=['x'])
+    e = np.exp(-30.0)
+    expected = np.array([[1, e, e * e], [e * e, e, 1]]) / (1 + e + e * e)
+    np.testing.assert_allclose(W[0], expected, rtol=1e-12)
+    np.testing.assert_allclose(W[1], expected, rtol=1e-12)
+    np.testing.assert_allclose(
+        W[0], list_weights(pres[0][0], rec[0][0], ['x'], similarity='exp', tau=30.0),
+        rtol=1e-12)
+
+
+def test_default_tau_when_the_median_distance_is_zero():
+    # distances 0, 0, 0, 2 -> median 0 -> median of the positive ones (2):
+    # tau = 15, weights exp(-15 * [0, 0, 0, 2])
+    W = list_weights([{'item': i, 'x': x} for i, x in enumerate([1, 1, 1, 3])],
+                     [{'item': 0, 'x': 1}], ['x'])
+    e = np.exp(-30.0)
+    np.testing.assert_allclose(W, [[1, 1, 1, e]] / (3 + e), rtol=1e-12)
+    # all the items identical on the feature: uniform weights, no division by 0
+    with np.errstate(all='raise'):
+        W = list_weights([{'item': i, 'x': 5} for i in range(4)],
+                         [{'item': 0, 'x': 5}, {'item': 1, 'x': 5}], ['x'])
+    np.testing.assert_allclose(W, np.full((2, 4), 0.25), atol=1e-15)
+    # with a second feature, the identical one adds a constant similarity
+    pres = [{'item': i, 'x': 5, 'y': y} for i, y in enumerate([0, 1, 2])]
+    rec = [{'item': 0, 'x': 5, 'y': 0}]
+    W = list_weights(pres, rec, ['x', 'y'])
+    s = (1 + np.exp(-30.0 * np.array([0, 1, 2]))) / 2
+    np.testing.assert_allclose(W, [s / s.sum()], rtol=1e-12)
+
+
+@pytest.mark.parametrize('similarity', ['correlation', 'cosine', scale])
+def test_tau_with_a_similarity_that_does_not_use_it_raises(similarity):
+    egg = vector_egg(E, REC)
+    with pytest.raises(ValueError, match="tau is the rate of the 'exp' similarity"):
+        egg.analyze('spc', match='smooth', features=['v'], similarity=similarity, tau=2.0)
+    with pytest.raises(ValueError, match="tau is the rate of the 'exp' similarity"):
+        smooth_weights(egg, features=['v'], similarity=similarity, tau=2.0)
+    # tau=None is accepted
+    egg.analyze('spc', match='smooth', features=['v'], similarity=similarity)
+
+
+def test_tau_with_a_derived_similarity_that_does_not_use_it_is_ignored():
+    egg = vector_egg(E, REC)
+    kw = dict(match='smooth', features=['v'], distance='correlation')
+    np.testing.assert_array_equal(values(egg, 'lagcrp', tau=2.0, **kw),
+                                  values(egg, 'lagcrp', **kw))
+
+
+@pytest.mark.parametrize('match', ['exact', 'best'])
+def test_tau_without_smooth_matching_raises(match):
+    egg = vector_egg(E, REC)
+    with pytest.raises(ValueError, match="tau is only used with match='smooth'"):
+        egg.analyze('spc', match=match, tau=2.0, features=['v'])

@@ -5,7 +5,7 @@ from ..helpers import nanmean
 from ..distance import get_distance, feature_distances
 
 def recall_matrix(egg, match='exact', distance=None, features=None,
-                  similarity=None, tau=1.0):
+                  similarity=None, tau=None):
     """
     Computes recall matrix given list of presented and list of recalled words
 
@@ -44,8 +44,8 @@ def recall_matrix(egg, match='exact', distance=None, features=None,
         feature's distance (a 'correlation' or 'cosine' distance gives
         that similarity, any other distance gives 'exp').
 
-    tau : float
-        Rate of the 'exp' similarity (default 1.0); must be positive.
+    tau : None or float
+        Rate of the 'exp' similarity.  None (default): 30 divided by the median recalled-to-presented distance of each list (see quail.analysis.smooth); a positive number is used as given.
 
     Returns
     ----------

@@ -66,7 +66,7 @@ def check_ts(ts, width):
     return int(ts)
 
 def lagcrp_helper(egg, match='exact', distance=None,
-                  ts=None, features=None, similarity=None, tau=1.0):
+                  ts=None, features=None, similarity=None, tau=None):
     """
     Computes probabilities for each transition distance (probability that a word
     recalled will be a given distance--in presentation order--from the previous
@@ -146,8 +146,8 @@ def lagcrp_helper(egg, match='exact', distance=None,
         'correlation' or 'cosine' distance gives that similarity, any other
         distance gives 'exp').  Negative similarities are set to zero.
 
-    tau : float
-        Rate of the 'exp' similarity (default 1.0); must be positive.
+    tau : None or float
+        Rate of the 'exp' similarity.  None (default): 30 divided by the median recalled-to-presented distance of each list (see quail.analysis.smooth); a positive number is used as given.
 
     ts : int or None
         Largest absolute lag to return.  The result covers lags -ts..ts.

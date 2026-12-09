@@ -40,7 +40,7 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
             n_perms=1000, parallel=False, match='exact',
             distance=None, features=None, ts=None, n_jobs=-1,
             irt_from='onset', posgroup=None, analysis_function=None,
-            similarity=None, tau=1.0, **kwargs):
+            similarity=None, tau=None, **kwargs):
     """
     General analysis function that groups data by subject/list number and performs analysis.
 
@@ -264,11 +264,22 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         one by name with a feature of single numbers or text raises a
         ValueError.
 
-    tau : float
+    tau : None or float
         The rate of the 'exp' similarity, exp(-tau * distance): the larger
         tau, the faster the weight falls with distance, and the closer
-        smooth matching is to 'best' matching.  Must be positive.  Default
-        is 1.0.
+        smooth matching is to 'best' matching.  None (default): scaled to
+        the data, tau = 30 / m, where m is the median distance between the
+        recalled and the presented items of the list on the feature (all
+        recalled x presented pairs with a value; computed per list and per
+        feature): of two presented items whose distances differ by a
+        tenth of m, the nearer gets exp(3), about 20 times, the weight of
+        the farther, and the result does not depend on the units of the
+        feature.  If m is 0, the median of the positive
+        distances is used; if all the distances are 0, the weights of that
+        feature are uniform.  A positive number is used as given.  tau is
+        used only by the 'exp' similarity: a number given with
+        similarity='correlation', 'cosine' or a function raises a
+        ValueError, as does a number given without match='smooth'.
 
     **kwargs
         Extra keyword arguments for a custom analysis function.  Not
@@ -348,6 +359,9 @@ def analyze(egg, subjgroup=None, listgroup=None, subjname=None,
         check_similarity(similarity, tau)
     elif similarity is not None:
         raise ValueError("similarity is only used with match='smooth', got "
+                         "match=%r" % (match,))
+    elif tau is not None:
+        raise ValueError("tau is only used with match='smooth', got "
                          "match=%r" % (match,))
 
     if posgroup is not None:

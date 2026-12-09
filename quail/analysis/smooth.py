@@ -38,7 +38,8 @@ Similarity metrics (the `similarity` argument)
     function (the `distance` argument of quail.analyze, else
     egg.dist_funcs, else 'euclidean') and tau > 0 sets how fast the weight
     falls with distance.  As tau grows, the weights approach 'best'
-    matching (all the weight on the nearest presented item).
+    matching (all the weight on the nearest presented item).  See `tau`
+    below for the default rate.
 callable
     f(a, b) -> array of shape (len(a), len(b)), where a holds the feature
     values of the recalled items and b those of the presented items, one
@@ -59,6 +60,39 @@ ValueError.  When the correlation or cosine similarity is derived from the
 distance (similarity=None) and a feature is not a numeric vector, the
 similarity is undefined for that feature and it is left out.
 
+The rate tau (the `tau` argument)
+---------------------------------
+tau is used only by the 'exp' similarity (given by name, or derived from
+the distance when similarity is None).  A positive number is used as given,
+for every list and feature.  Giving a number together with
+similarity='correlation', 'cosine' or a function raises a ValueError,
+because those similarities have no rate; with similarity=None it applies
+to the features whose similarity is 'exp' and is not used for the others.
+
+tau=None (default) scales the rate to the data:
+tau = TAU_SCALE / m, with TAU_SCALE = 30, where m is computed separately
+for each list and each feature as the median of the distances between
+every recalled item and every presented item of that list that both have
+a value for the feature (all recalled x presented pairs, repeats and
+intrusions included; NaN or infinite distances are left out).  If m is 0
+(more than half of the pairs are identical on the feature), m is the
+median of the positive distances instead; if no distance is positive (all
+the items are identical on the feature), every defined pair of that list
+gets the similarity 1 for the feature (uniform weights: no rate could
+tell the items apart).  Because tau * distance = 30 * distance / m,
+multiplying a feature's distances by a constant leaves the weights
+unchanged.
+
+Why 30: the criterion is the resolution of the weights relative to the
+typical distance.  With tau = 30 / m, of two presented items whose
+distances from a recalled item differ by a tenth of the median, the
+nearer gets exp(3), about 20 times, the weight of the farther; the
+weights therefore resolve differences of about 10% of the typical
+distance (which is how close the nearest and the typical item are in
+many high-dimensional feature spaces) while staying spread over items
+closer together than a few percent of it (a difference of 2% of m gives
+a ratio of 1.8).
+
 One-hot equivalence
 -------------------
 Every smooth analysis in this module is the weighted generalization of the
@@ -76,6 +110,9 @@ from .. import distance as _distance
 
 SIMILARITIES = ('correlation', 'cosine', 'exp')
 
+# tau=None: tau = TAU_SCALE / (median distance of the list, per feature)
+TAU_SCALE = 30.0
+
 # analyses that support match='smooth'
 SMOOTH_ANALYSES = ('accuracy', 'spc', 'pfr', 'pnr', 'lagcrp')
 
@@ -84,7 +121,7 @@ SMOOTH_ANALYSES = ('accuracy', 'spc', 'pfr', 'pnr', 'lagcrp')
 _NEVER_POSSIBLE = 1e-12
 
 
-def check_similarity(similarity=None, tau=1.0):
+def check_similarity(similarity=None, tau=None):
     """
     Checks the `similarity` and `tau` arguments of smooth matching
 
@@ -95,14 +132,16 @@ def check_similarity(similarity=None, tau=1.0):
         returns the matrix of similarities between the rows of a and the
         rows of b
 
-    tau : float
-        Rate of the 'exp' similarity, exp(-tau * distance).  Must be a
-        positive, finite number.
+    tau : None or float
+        Rate of the 'exp' similarity, exp(-tau * distance): None (scaled
+        to the data, see the module docstring) or a positive, finite
+        number.
 
     Raises
     ----------
     ValueError
-        If either argument is not valid.
+        If either argument is not valid, or tau is a number and the
+        similarity ('correlation', 'cosine' or a function) does not use it.
     """
     if not (similarity is None or callable(similarity)
             or (isinstance(similarity, str) and similarity in SIMILARITIES)):
@@ -111,9 +150,33 @@ def check_similarity(similarity=None, tau=1.0):
             "'exp' (exp(-tau * distance)) or a function f(a, b) that returns "
             "the similarities between the rows of a (recalled items) and "
             "the rows of b (presented items)." % (similarity,))
+    if tau is None:
+        return
     if (isinstance(tau, bool) or not isinstance(tau, numbers.Real)
             or not np.isfinite(tau) or tau <= 0):
-        raise ValueError('tau must be a positive number, got %r' % (tau,))
+        raise ValueError('tau must be None or a positive number, got %r'
+                         % (tau,))
+    if similarity is not None and not (isinstance(similarity, str)
+                                       and similarity == 'exp'):
+        raise ValueError(
+            "tau is the rate of the 'exp' similarity and is not used by "
+            "similarity=%r; leave tau=None" % (similarity,))
+
+
+def _scaled_rate(dist):
+    """
+    tau=None: the rate TAU_SCALE / m for one list and feature, where m is
+    the median of the finite distances (of the positive ones if that median
+    is 0).  None if no distance is positive (uniform weights).
+    """
+    d = dist[np.isfinite(dist)]
+    m = np.median(d) if d.size else 0.0
+    if m <= 0:
+        d = d[d > 0]
+        if d.size == 0:
+            return None
+        m = np.median(d)
+    return TAU_SCALE / m
 
 
 def _values(cells, feature):
@@ -177,7 +240,12 @@ def _log_similarity(r, p, feature, spec, similarity, tau):
                 'got shape %r' % ((len(r), len(p)), feature, sim.shape))
     elif similarity == 'exp':
         from .recmat import _distances
-        return -tau * np.asarray(_distances(r, p, spec), dtype=float)
+        dist = np.asarray(_distances(r, p, spec), dtype=float)
+        rate = _scaled_rate(dist) if tau is None else tau
+        if rate is None:
+            # all the items are identical on this feature: uniform weights
+            return np.where(np.isnan(dist), np.nan, 0.0)
+        return -rate * dist
     else:
         if not (_is_vector(r) and _is_vector(p)) or r.shape[1] != p.shape[1]:
             raise ValueError(
@@ -193,7 +261,7 @@ def _log_similarity(r, p, feature, spec, similarity, tau):
 
 
 def list_weights(pres_cells, rec_cells, features, distances=None,
-                 similarity=None, tau=1.0):
+                 similarity=None, tau=None):
     """
     Smooth-matching weights of one list
 
@@ -214,8 +282,9 @@ def list_weights(pres_cells, rec_cells, features, distances=None,
     similarity : None, str or callable
         See the module docstring.
 
-    tau : float
-        Rate of the 'exp' similarity
+    tau : None or float
+        Rate of the 'exp' similarity; None: TAU_SCALE / median distance of
+        this list, per feature (see the module docstring)
 
     Returns
     ----------
@@ -273,7 +342,7 @@ def _features_for(egg, features):
 
 
 def smooth_weights(egg, features=None, distance=None, similarity=None,
-                   tau=1.0):
+                   tau=None):
     """
     Smooth-matching weights of every list of an egg
 
@@ -298,8 +367,10 @@ def smooth_weights(egg, features=None, distance=None, similarity=None,
         give those similarities, any other distance gives 'exp' (see the
         module docstring).
 
-    tau : float
-        Rate of the 'exp' similarity, exp(-tau * distance).  Default 1.0.
+    tau : None or float
+        Rate of the 'exp' similarity, exp(-tau * distance).  None (default):
+        TAU_SCALE / median distance, per list and feature (see the module
+        docstring); a positive number is used as given.
 
     Returns
     ----------
