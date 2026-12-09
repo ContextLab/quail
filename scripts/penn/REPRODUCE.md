@@ -48,13 +48,17 @@ python scripts/penn/convert_all.py --raw <raw> --out <eggs>
 # 3. build the repository folder
 python scripts/build_hf_dataset.py --penn <eggs> --sources scripts/penn/sources.json --out <out>
 
-# 4. compare every egg with the sha256 of quail/data/datasets_index.json (the manifest
-#    shipped with quail, which quail.datasets checks downloads against)
-python scripts/build_hf_dataset.py --verify <out>
+# 4. compare every egg with the sha256 of the manifest shipped with quail (which
+#    quail.datasets checks downloads against).  The manifest of a build is committed after
+#    the commit the build ran at, so take it from a later quail, e.g. the default branch:
+git show origin/master:quail/data/datasets_index.json > <manifest.json>
+python scripts/build_hf_dataset.py --verify <out> <manifest.json>
 ```
 
-`--verify` prints `every file matches quail/data/datasets_index.json` and exits with status 0
-when the folder holds exactly the files of the manifest with the same sha256. To compare the
+`--verify` prints `every file matches <manifest.json>` and exits with status 0 when the folder
+holds exactly the files of the manifest with the same sha256, `index.json` says
+`"reproducible": true` and its quail commit is the one of the manifest. (An installed quail has
+the manifest too: `python -c "import quail.datasets as d; print(d.MANIFEST_PATH)"`.) To compare the
 whole folder with the hosted repository, download it (for example
 `hf download contextlab/data --repo-type dataset --revision <REVISION> --local-dir <hosted>`,
 with `REVISION` of `quail/datasets.py`) and compare the files, for example with

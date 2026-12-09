@@ -2,7 +2,7 @@
 
     python scripts/build_hf_dataset.py --penn <eggs dir> --sources scripts/penn/sources.json
         --out <dir> [--only NAME ...] [--write-manifest] [--allow-dirty]
-    python scripts/build_hf_dataset.py --verify <dir>
+    python scripts/build_hf_dataset.py --verify <dir> [<manifest>]
     python scripts/build_hf_dataset.py --set-revision <commit hash of the upload>
 
 <eggs dir> is the output folder of ``scripts/penn/convert_all.py`` (``<name>.egg``,
@@ -17,7 +17,9 @@ The output folder is laid out as the repository:
 
 With --write-manifest it also writes quail/data/datasets_index.json, the manifest shipped
 with quail (name -> file, sha256, size, DOI, citation, description): quail.datasets loads
-only files that match it.  --verify compares the files of a built folder with that manifest.
+only files that match it.  --verify compares the files of a built folder with that manifest
+(or another one: the manifest of a build is committed after the commit the build ran at, so
+at that commit give the manifest of a later quail, e.g. the released one).
 
 The build is reproducible: the output depends only on the eggs, the sources file and the
 quail commit (no build time is written; "built" is the date of the commit).  The script
@@ -278,7 +280,7 @@ def build(penn, sources_path, out, only=None, quail_eggs=(), commit=None,
         'python scripts/penn/convert_all.py --raw <raw> --out <eggs>%s' % only_args,
         'python scripts/build_hf_dataset.py --penn <eggs> --sources %s --out <out>%s'
         % (sources_rel or '<sources.json>', only_args),
-        'python scripts/build_hf_dataset.py --verify <out>',
+        'python scripts/build_hf_dataset.py --verify <out> <manifest.json>',
     ]
     reproduce = dict(
         instructions='%s/blob/%s/scripts/penn/REPRODUCE.md' % (QUAIL_URL, commit),
@@ -480,6 +482,9 @@ def verify(out, manifest=MANIFEST):
             bad.append('%s: index.json entry differs from the manifest' % name)
     if not index.get('reproducible'):
         bad.append('index.json: "reproducible" is not true')
+    if data.get('quail_commit') not in (None, index.get('quail_commit')):
+        bad.append('index.json: quail commit %s, manifest %s'
+                   % (index.get('quail_commit'), data['quail_commit']))
     return bad
 
 
@@ -492,11 +497,11 @@ def main(argv=None):
         print('quail.datasets.REVISION =', argv[1])
         return 0
     if argv[:1] == ['--verify']:
-        bad = verify(argv[1])
+        manifest = argv[2] if len(argv) > 2 else MANIFEST
+        bad = verify(argv[1], manifest)
         for line in bad:
             print('MISMATCH', line)
-        print('%s: %s' % (argv[1], 'differs from quail/data/datasets_index.json' if bad else
-                          'every file matches quail/data/datasets_index.json'))
+        print('%s: %s %s' % (argv[1], 'differs from' if bad else 'every file matches', manifest))
         return 1 if bad else 0
     ap.add_argument('--penn', required=True, help='output folder of scripts/penn/convert_all.py')
     ap.add_argument('--sources', required=True,
