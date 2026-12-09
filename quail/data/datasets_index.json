@@ -1,7 +1,7 @@
 {
  "repository": "contextlab/data",
  "built": "2026-12-09",
- "quail_commit": "a21a530e9231b598917745082031e8c7e4c3bd4d",
+ "quail_commit": "e0229af2f8b73d0d56a5bf74f29772a2a7794261",
  "reproducible": true,
  "datasets": {
   "GoloEtal08": {
@@ -46,19 +46,19 @@
   },
   "HowaKaha99": {
    "file": "behavioral/HowaKaha99.egg",
-   "sha256": "0275c67b9e671a56cce15f341ac64cb73235abff5608832857c4fe3596de13ef",
-   "size": 682415,
+   "sha256": "f35cc0e42e9b81f42051539182fe2e7566fe0d8e241e25b32a4ccac759428e29",
+   "size": 684748,
    "doi": "10.1037/0278-7393.25.4.923",
    "citation": "Howard, M. W., & Kahana, M. J. (1999). Contextual variability and serial position effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *25*, 923–941. https://doi.org/10.1037/0278-7393.25.4.923",
-   "description": "Experiment 1, immediate and delayed free recall; Experiment 2, continuous-distractor free recall with 4 inter-presentation intervals. Design: between and within subjects; between-subject conditions (meta['condition']): exp1 (62 subjects), exp2 (16 subjects); within-subject conditions (meta['listgroup']): immediate, delayed, ipi8s, ipi0s, ipi16s, ipi2s. 78 subjects, 11-150 lists per subject (3707 lists in all), list length 12; items stored as words; recall times: yes."
+   "description": "Experiment 1, immediate and delayed free recall; Experiment 2, continuous-distractor free recall with 4 inter-presentation intervals; lists are in the order they were run (session, trial). The paper reports 63 participants in Experiment 1 (p. 927); the archive holds 62, and no reason is given. Design: between and within subjects; between-subject conditions (meta['condition']): exp1 (62 subjects), exp2 (16 subjects); within-subject conditions (meta['listgroup']): immediate, delayed, ipi8s, ipi0s, ipi16s, ipi2s. 78 subjects, 11-150 lists per subject (3707 lists in all), list length 12; items stored as words; recall times: yes."
   },
   "KahaEtal02": {
    "file": "behavioral/KahaEtal02.egg",
-   "sha256": "69cbf87daef1c602f00d82e1f898a37525c2789891856b04f0d11cfad066ee38",
-   "size": 426613,
+   "sha256": "53fc311ee7e143b0da2c4ee8e53caf3acf5471efa6d46f2fc8d0b638e92ba46d",
+   "size": 426762,
    "doi": "10.1037/0278-7393.28.3.530",
    "citation": "Kahana, M. J., Howard, M. W., Zaromb, F., & Wingfield, A. (2002). Age dissociates recency and lag recency effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *28*, 530–540. https://doi.org/10.1037/0278-7393.28.3.530",
-   "description": "Experiment 1, immediate free recall, and Experiment 2, delayed free recall, young and older adults. Design: between subjects; between-subject conditions (meta['condition']): exp1-young (31 subjects), exp1-older (28 subjects), exp2-young (25 subjects), exp2-older (25 subjects). 109 subjects, 14-33 lists per subject (3066 lists in all), list length 10; items stored as codes; recall times: yes."
+   "description": "Experiment 1, immediate free recall, and Experiment 2, delayed free recall, young and older adults. The paper reports a separate sample for each experiment (pp. 534, 536) and does not state whether participants overlap; 13 subject numbers are shared between the young-adult files of the two experiments, which is unresolved. Design: between subjects; between-subject conditions (meta['condition']): exp1-young (31 subjects), exp1-older (28 subjects), exp2-young (25 subjects), exp2-older (25 subjects). 109 subjects, 14-33 lists per subject (3066 lists in all), list length 10; items stored as codes; recall times: yes."
   },
   "KleiEtal05": {
    "file": "behavioral/KleiEtal05.egg",
@@ -118,19 +118,19 @@
   },
   "PolyEtal11": {
    "file": "behavioral/PolyEtal11.egg",
-   "sha256": "0d115e67272540bb48ca6fe159d91be0c9be857db0b41816ab1601e05cb3fc8e",
-   "size": 288854,
+   "sha256": "d3e8ada808427626bd4ade18b2df23e077286f5b28c546806d28776f178ff8d0",
+   "size": 289152,
    "doi": "10.1037/a0022475",
    "citation": "Polyn, S. M., Erlikhman, G., & Kahana, M. J. (2011). Semantic cuing and the scale insensitivity of recency and contiguity. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *37*(3), 766–775. https://doi.org/10.1037/a0022475",
-   "description": "Free recall of uncategorized and categorized lists, and recall by category of categorized lists. Design: within subject; within-subject conditions (meta['listgroup']): fr, cued. 23 subjects, 26-28 lists per subject (633 lists in all), list length 24; items stored as words; recall times: yes."
+   "description": "Free recall of uncategorized and categorized lists, and recall by category of categorized lists, intermixed in a pseudorandom order within sessions; lists are in the order they were run. Design: within subject; within-subject conditions (meta['listgroup']): fr-uncategorized, cued, fr-categorized. 23 subjects, 26-28 lists per subject (633 lists in all), list length 24; items stored as words; recall times: yes."
   },
   "ZaroEtal06": {
    "file": "behavioral/ZaroEtal06.egg",
-   "sha256": "e1365cfd4b12b7ed265d5370a77d55ce0b84c7723109984f4923aeb673c2eb2a",
-   "size": 1654282,
+   "sha256": "b9474b603415e0ae7fc8e4e6df1929801cdda4768fbce90d0b2e18caa5e06c4d",
+   "size": 1654415,
    "doi": "10.1037/0278-7393.32.4.792",
    "citation": "Zaromb, F. M., Howard, M. W., Dolan, E. D., Sirotin, Y. B., Tully, M., Wingfield, A., & Kahana, M. J. (2006). Temporal associations and prior-list intrusions in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *32*(4), 792–804. https://doi.org/10.1037/0278-7393.32.4.792",
-   "description": "Experiments 1-3 (Experiment 2 with young and older adults): free recall of lists with items repeated across lists. Design: between subjects; between-subject conditions (meta['condition']): exp1 (100 subjects), exp2-young (63 subjects), exp2-older (42 subjects), exp3 (28 subjects). 233 subjects, 14-56 lists per subject (4638 lists in all), list length 20; items stored as codes; recall times: yes."
+   "description": "Experiments 1-3 (Experiment 2 with young and older adults): free recall of lists with items repeated across lists. The paper reports a separate sample for each experiment (pp. 795, 797, 799) and does not state whether participants overlap. Design: between subjects; between-subject conditions (meta['condition']): exp1 (100 subjects), exp2-young (63 subjects), exp2-older (42 subjects), exp3 (28 subjects). 233 subjects, 14-56 lists per subject (4638 lists in all), list length 20; items stored as codes; recall times: yes."
   }
  }
 }
