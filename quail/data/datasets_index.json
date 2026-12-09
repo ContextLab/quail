@@ -1,7 +1,7 @@
 {
  "repository": "contextlab/data",
  "built": "2026-12-09",
- "quail_commit": "e0229af2f8b73d0d56a5bf74f29772a2a7794261",
+ "quail_commit": "b9beded0076eac5bd2b4f88935fe1b33b9cd2ddb",
  "reproducible": true,
  "datasets": {
   "GoloEtal08": {
@@ -46,11 +46,11 @@
   },
   "HowaKaha99": {
    "file": "behavioral/HowaKaha99.egg",
-   "sha256": "f35cc0e42e9b81f42051539182fe2e7566fe0d8e241e25b32a4ccac759428e29",
-   "size": 684748,
+   "sha256": "714a3d0c281f0974ec3fac341af7a81c5e5f7094ca96650f8303654a587b7dfb",
+   "size": 684542,
    "doi": "10.1037/0278-7393.25.4.923",
    "citation": "Howard, M. W., & Kahana, M. J. (1999). Contextual variability and serial position effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *25*, 923–941. https://doi.org/10.1037/0278-7393.25.4.923",
-   "description": "Experiment 1, immediate and delayed free recall; Experiment 2, continuous-distractor free recall with 4 inter-presentation intervals; lists are in the order they were run (session, trial). The paper reports 63 participants in Experiment 1 (p. 927); the archive holds 62, and no reason is given. Design: between and within subjects; between-subject conditions (meta['condition']): exp1 (62 subjects), exp2 (16 subjects); within-subject conditions (meta['listgroup']): immediate, delayed, ipi8s, ipi0s, ipi16s, ipi2s. 78 subjects, 11-150 lists per subject (3707 lists in all), list length 12; items stored as words; recall times: yes."
+   "description": "Experiment 1, immediate and delayed free recall; Experiment 2, continuous-distractor free recall with 4 inter-presentation intervals; lists are in the order they were run (session, trial). The paper reports 63 participants in Experiment 1 (p. 927); the archive holds 62, and no reason is given. Design: between and within subjects; between-subject conditions (meta['condition']): exp1 (62 subjects), exp2 (16 subjects); within-subject conditions (meta['listgroup']): immediate, delayed, ipi8s, ipi0s, ipi16s, ipi2s. 78 subjects, 11-150 lists per subject (3705 lists in all), list length 12; items stored as words; recall times: yes."
   },
   "KahaEtal02": {
    "file": "behavioral/KahaEtal02.egg",
