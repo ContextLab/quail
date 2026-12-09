@@ -1,7 +1,7 @@
 {
  "repository": "contextlab/data",
  "built": "2026-12-09",
- "quail_commit": "b9beded0076eac5bd2b4f88935fe1b33b9cd2ddb",
+ "quail_commit": "83a7f2fc39ac2922983b378347a9c757df1e91e2",
  "reproducible": true,
  "datasets": {
   "GoloEtal08": {
@@ -50,7 +50,7 @@
    "size": 684542,
    "doi": "10.1037/0278-7393.25.4.923",
    "citation": "Howard, M. W., & Kahana, M. J. (1999). Contextual variability and serial position effects in free recall. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *25*, 923–941. https://doi.org/10.1037/0278-7393.25.4.923",
-   "description": "Experiment 1, immediate and delayed free recall; Experiment 2, continuous-distractor free recall with 4 inter-presentation intervals; lists are in the order they were run (session, trial). The paper reports 63 participants in Experiment 1 (p. 927); the archive holds 62, and no reason is given. Design: between and within subjects; between-subject conditions (meta['condition']): exp1 (62 subjects), exp2 (16 subjects); within-subject conditions (meta['listgroup']): immediate, delayed, ipi8s, ipi0s, ipi16s, ipi2s. 78 subjects, 11-150 lists per subject (3705 lists in all), list length 12; items stored as words; recall times: yes."
+   "description": "Experiment 1, immediate and delayed free recall; Experiment 2, continuous-distractor free recall with 4 inter-presentation intervals (the archive README gives them as 0, 2, 8 and 16 s, the paper as 0, one problem (about 2.5 s), 8 and 16 s, p. 930); lists are in the order they were run (session, trial). The paper reports 63 participants in Experiment 1 (p. 927); the archive holds 62, and no reason is given. Design: between and within subjects; between-subject conditions (meta['condition']): exp1 (62 subjects), exp2 (16 subjects); within-subject conditions (meta['listgroup']): immediate, delayed, ipi0s, ipi2s, ipi8s, ipi16s. 78 subjects, 11-150 lists per subject (3705 lists in all), list length 12; items stored as words; recall times: yes."
   },
   "KahaEtal02": {
    "file": "behavioral/KahaEtal02.egg",
@@ -122,7 +122,7 @@
    "size": 289152,
    "doi": "10.1037/a0022475",
    "citation": "Polyn, S. M., Erlikhman, G., & Kahana, M. J. (2011). Semantic cuing and the scale insensitivity of recency and contiguity. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, *37*(3), 766–775. https://doi.org/10.1037/a0022475",
-   "description": "Free recall of uncategorized and categorized lists, and recall by category of categorized lists, intermixed in a pseudorandom order within sessions; lists are in the order they were run. Design: within subject; within-subject conditions (meta['listgroup']): fr-uncategorized, cued, fr-categorized. 23 subjects, 26-28 lists per subject (633 lists in all), list length 24; items stored as words; recall times: yes."
+   "description": "Free recall of uncategorized and categorized lists, and recall by category of categorized lists, intermixed in a pseudorandom order within sessions; lists are in the order they were run. Design: within subject; within-subject conditions (meta['listgroup']): fr-uncategorized, fr-categorized, cued. 23 subjects, 26-28 lists per subject (633 lists in all), list length 24; items stored as words; recall times: yes."
   },
   "ZaroEtal06": {
    "file": "behavioral/ZaroEtal06.egg",
